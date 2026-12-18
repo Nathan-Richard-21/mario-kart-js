@@ -5,6 +5,16 @@ export const kartSettings = {
     default: 0,
     timeTrialSpeedFactor: 1.5, // Increase speed in time trial mode
   },
+  ground: {
+    heightOffset: 1.61, // the kart root sits this far above the ground (its height on the start line)
+    probeHeight: 2.5, // ground rays start this far above the current ground level
+    probeDistance: 8, // and look this far below it
+    recoveryProbeHeight: 30, // fallback ray height if the kart is ever below the surface
+    gravity: 30, // units/s² when the ground drops away
+    climbDamping: 15, // how quickly the kart rises onto higher ground
+    wheelProbeHeight: 1.5, // wheel rays start this far above the wheel
+    wheelDropSpeed: 6, // max units/s a wheel drops to reach lower ground
+  },
 
 };
 

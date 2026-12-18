@@ -10,6 +10,7 @@ import gsap from "gsap";
 import { useTouchScreen } from "./hooks/useTouchScreen";
 import VFXEmitter from "./wawa-vfx/VFXEmitter";
 import { useGameManager } from "./gameManager";
+import { castDown, getGroundMeshes } from "./physics/ground";
 
 export const PlayerController = () => {
   const rbRef = useRef(null);
@@ -43,6 +44,7 @@ export const PlayerController = () => {
   const speedRef = useRef(0);
   const rotationSpeedRef = useRef(0);
   const smoothedDirectionRef = useRef(new Vector3(0, 0, -1));
+  const verticalVelocity = useRef(0);
 
   const isTouchScreen = useTouchScreen();
 
@@ -235,6 +237,7 @@ export const PlayerController = () => {
     player.rotation.set(0, 0, 0);
     kart.rotation.y = 0;
     smoothedDirectionRef.current.set(0, 0, -1);
+    verticalVelocity.current = 0;
 
     player.updateMatrixWorld(true);
     camera.position.copy(cameraGroupRef.current.getWorldPosition(new Vector3()));
@@ -247,7 +250,45 @@ export const PlayerController = () => {
     }
   }
 
-  function updatePlayer(player, speed, camera, kart, delta) {
+  // Keeps the kart root at a fixed height above the ground below it, so the
+  // kart (and the camera, which is parented to it) follow slopes and dips.
+  function followGround(player, scene, delta) {
+    const meshes = getGroundMeshes(scene);
+    if (meshes.length === 0) return;
+
+    const ground = kartSettings.ground;
+    const groundLevel = player.position.y - ground.heightOffset;
+    const hit =
+      castDown(
+        meshes,
+        player.position.x,
+        groundLevel + ground.probeHeight,
+        player.position.z,
+        ground.probeHeight + ground.probeDistance
+      ) ||
+      // The kart ended up below the surface (e.g. after a teleport): look from higher up
+      castDown(
+        meshes,
+        player.position.x,
+        groundLevel + ground.recoveryProbeHeight,
+        player.position.z,
+        ground.recoveryProbeHeight
+      );
+    // Nothing below (e.g. off the edge of the map): keep the current height
+    if (!hit) return;
+
+    const targetY = hit.point.y + ground.heightOffset;
+    if (targetY >= player.position.y) {
+      verticalVelocity.current = 0;
+      player.position.y = damp(player.position.y, targetY, ground.climbDamping, delta);
+    } else {
+      verticalVelocity.current -= ground.gravity * delta;
+      player.position.y = Math.max(targetY, player.position.y + verticalVelocity.current * delta);
+      if (player.position.y === targetY) verticalVelocity.current = 0;
+    }
+  }
+
+  function updatePlayer(player, speed, camera, kart, scene, delta) {
     // Apply time trial specific adjustments
     const isTimeTrialMode = useGameManager.getState().isTimeTrial;
     const movementFactor = isTimeTrialMode ? 1.5 : 1.0;
@@ -295,6 +336,8 @@ export const PlayerController = () => {
     // Apply time trial movement factor to player position updates
     player.position.x += direction.x * speed * delta * movementFactor;
     player.position.z += direction.z * speed * delta * movementFactor;
+
+    followGround(player, scene, delta);
 
     setPlayerPosition(player.position);
   }
@@ -350,7 +393,7 @@ export const PlayerController = () => {
     }
     updateSpeed(forward, backward, joystickBrake, cappedDelta);
     rotatePlayer(left, right, player, joystick.x, cappedDelta);
-    updatePlayer(player, speedRef.current, camera, kart, cappedDelta);
+    updatePlayer(player, speedRef.current, camera, kart, state.scene, cappedDelta);
     const isJumpPressed = jumpButtonPressed || jump || gamepadButtons.jump;
     jumpPlayer(isJumpPressed, left, right, joystick.x || gamepadButtons.x);
     driftPlayer(cappedDelta);
