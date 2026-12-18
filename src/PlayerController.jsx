@@ -15,6 +15,7 @@ import { sweepForWall } from "./physics/collision";
 import { getSubSteps, lerpFactor } from "./physics/time";
 import { createProgressTracker, getLap, getPathDirection, getPathPose } from "./race/progress";
 import { getPlayerPosition } from "./race/opponents";
+import { createGhostRecorder, saveGhost } from "./race/ghost";
 import { FINISH_PROGRESS } from "./race/trackPath";
 import { useSettings } from "./settings";
 import { createEngineSound } from "./audio/engine";
@@ -62,6 +63,8 @@ export const PlayerController = () => {
   const highestLap = useRef(0);
   const wrongWayTimer = useRef(0);
   const engineSound = useRef(null);
+  const ghostRecorder = useRef(createGhostRecorder());
+  const ghostLapValid = useRef(false); // a lap with a reset is not kept as a ghost
 
   useEffect(() => {
     engineSound.current = createEngineSound();
@@ -296,6 +299,7 @@ export const PlayerController = () => {
     wrongWayTimer.current = 0;
     verticalVelocity.current = 0;
     wallContactTimer.current = 0;
+    ghostLapValid.current = false;
 
     player.updateMatrixWorld(true);
     camera.position.copy(cameraGroupRef.current.getWorldPosition(new Vector3()));
@@ -451,6 +455,15 @@ export const PlayerController = () => {
     }
   }
 
+  // Time Trial: a lap faster than the saved ghost becomes the new ghost
+  function keepGhostIfBest(game) {
+    if (!ghostLapValid.current) return;
+    const lap = ghostRecorder.current.finish(game.currentLapTime);
+    if (game.ghost && game.ghost.lapTime <= lap.lapTime) return;
+    saveGhost(lap);
+    game.setGhost(lap);
+  }
+
   // Laps, finish and warnings, from the kart's progress along the track path.
   function updateRace(player, delta) {
     const game = useGameManager.getState();
@@ -463,13 +476,23 @@ export const PlayerController = () => {
     // Only a lap not reached before counts, so reversing over the line and
     // crossing it again does not start a new lap.
     if (lap > highestLap.current) {
-      if (highestLap.current >= 1) game.endLap(game.currentLapTime);
+      if (highestLap.current >= 1) {
+        game.endLap(game.currentLapTime);
+        if (game.isTimeTrial) keepGhostIfBest(game);
+      }
+      ghostRecorder.current.reset();
+      ghostLapValid.current = true;
       highestLap.current = lap;
       if (lap > game.totalLaps) {
         game.finishRace();
         return;
       }
       game.startLap(lap);
+    }
+
+    if (game.isTimeTrial && lap >= 1) {
+      // Read fresh: a lap may have started just above
+      ghostRecorder.current.add(useGameManager.getState().currentLapTime, player.position, player.rotation.y);
     }
 
     const direction = getPathDirection(progress.index);

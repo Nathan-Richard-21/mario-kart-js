@@ -11,7 +11,7 @@ const COLORS = ["#ff6b6b", "#5ab0ff", "#7dff6a", "#ffd23f", "#c77dff", "#ff9f43"
 // The computer-driven karts: the kart model without particles, tinted per
 // kart, placed each frame from the opponents' race state.
 export function Opponents() {
-  const { nodes, materials } = useGLTF("/models/kart.glb");
+  const { materials } = useGLTF("/models/kart.glb");
   const opponents = useMemo(() => createOpponents(kartSettings.race.opponents), []);
   const roots = useRef([]);
   const wheels = useRef(opponents.map(() => []));
@@ -73,28 +73,35 @@ export function Opponents() {
         roots.current[i] = root;
       }}
     >
-      <group position-y={-0.5} rotation-y={Math.PI}>
-        <mesh castShadow geometry={nodes.body.geometry} material={bodyMaterials[i % bodyMaterials.length]} position-y={-0.68}>
-          <mesh geometry={nodes.d_wheel.geometry} material={materials.m_Body} position={[0, 0.355, 0.542]} rotation={[-1.134, 0, 0]} />
-          <mesh geometry={nodes.booster.geometry} material={materials.m_Body} position={[0, 0.25, -0.55]} rotation={[0.279, 0, 0]} />
-        </mesh>
-        {[
-          [nodes.wheel_2, [-0.77, -0.83, -0.7]],
-          [nodes.wheel_3, [0.77, -0.83, -0.7]],
-          [nodes.wheel_1, [0.7, -0.83, 0.7]],
-          [nodes.wheel_0, [-0.7, -0.83, 0.7]],
-        ].map(([node, position], w) => (
-          <mesh
-            key={w}
-            geometry={node.geometry}
-            material={materials.m_Tire}
-            position={position}
-            ref={(wheel) => {
-              if (wheel && !wheels.current[i].includes(wheel)) wheels.current[i].push(wheel);
-            }}
-          />
-        ))}
-      </group>
+      <SimpleKart
+        bodyMaterial={bodyMaterials[i % bodyMaterials.length]}
+        onWheel={(wheel) => {
+          if (wheel && !wheels.current[i].includes(wheel)) wheels.current[i].push(wheel);
+        }}
+      />
     </group>
   ));
+}
+
+// The kart model without particles or wheel physics, sitting on flat ground
+// (its parent group is the kart's root, at ground height + 1.61).
+export function SimpleKart({ bodyMaterial, tireMaterial, trimMaterial, onWheel, castShadow = true }) {
+  const { nodes, materials } = useGLTF("/models/kart.glb");
+  const trim = trimMaterial || materials.m_Body;
+  return (
+    <group position-y={-0.5} rotation-y={Math.PI}>
+      <mesh castShadow={castShadow} geometry={nodes.body.geometry} material={bodyMaterial || materials.m_Body} position-y={-0.68}>
+        <mesh geometry={nodes.d_wheel.geometry} material={trim} position={[0, 0.355, 0.542]} rotation={[-1.134, 0, 0]} />
+        <mesh geometry={nodes.booster.geometry} material={trim} position={[0, 0.25, -0.55]} rotation={[0.279, 0, 0]} />
+      </mesh>
+      {[
+        [nodes.wheel_2, [-0.77, -0.83, -0.7]],
+        [nodes.wheel_3, [0.77, -0.83, -0.7]],
+        [nodes.wheel_1, [0.7, -0.83, 0.7]],
+        [nodes.wheel_0, [-0.7, -0.83, 0.7]],
+      ].map(([node, position], w) => (
+        <mesh key={w} geometry={node.geometry} material={tireMaterial || materials.m_Tire} position={position} ref={onWheel} />
+      ))}
+    </group>
+  );
 }

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { resumeAudio } from "./audio/engine";
 import { useSettings } from "./settings";
+import { loadGhost } from "./race/ghost";
 
 // Base volumes of the music and sound effects, scaled by the volume setting
 const MUSIC_VOLUME = 0.3;
@@ -53,6 +54,7 @@ export const useGameManager = create((set, get) => ({
   // Race state
   raceNotice: null, // "wrongWay" | "offCourse" | null
   racePosition: 1, // the player's place among all racers
+  ghost: loadGhost(), // Time Trial: the best lap, replayed as a ghost
   records: loadRecords(), // { regular: { total, lap }, trial: { total, lap } }
   newRecord: { total: false, lap: false },
   
@@ -281,6 +283,8 @@ export const useGameManager = create((set, get) => ({
     if (gameStartSound) gameStartSound.volume = EFFECTS_VOLUME * volume;
     if (gameOverSound) gameOverSound.volume = EFFECTS_VOLUME * volume;
   },
+
+  setGhost: (ghost) => set({ ghost }),
 
   setRacePosition: (racePosition) => {
     if (get().racePosition !== racePosition) set({ racePosition });
