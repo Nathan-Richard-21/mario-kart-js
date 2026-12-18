@@ -28,7 +28,7 @@ export function Track(props) {
       <mesh name="ground dirt" receiveShadow geometry={nodes.Object_11.geometry} material={materials.material_6} />
       <mesh name="ground" receiveShadow geometry={nodes.Object_12.geometry} material={materials.material_7} />
       <mesh name="ground" receiveShadow geometry={nodes.Object_13.geometry} material={materials.material_8} />
-      <mesh name="ground" receiveShadow geometry={nodes.Object_18.geometry} material={materials.material_12} />
+      <mesh name="ground grass" receiveShadow geometry={nodes.Object_18.geometry} material={materials.material_12} />
       <mesh name="ground" receiveShadow geometry={nodes.Object_22.geometry} material={materials.material_16} />
       <mesh ref={trackRef} name="ground" receiveShadow geometry={nodes.Object_24.geometry} material={materials.material_18} />
       <mesh name="ground" receiveShadow geometry={nodes.Object_25.geometry} material={materials.material_19} />

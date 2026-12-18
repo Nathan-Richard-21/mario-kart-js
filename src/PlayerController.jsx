@@ -11,6 +11,7 @@ import { useTouchScreen } from "./hooks/useTouchScreen";
 import VFXEmitter from "./wawa-vfx/VFXEmitter";
 import { useGameManager } from "./gameManager";
 import { castDown, getGroundMeshes } from "./physics/ground";
+import { sweepForWall } from "./physics/collision";
 
 export const PlayerController = () => {
   const rbRef = useRef(null);
@@ -45,6 +46,10 @@ export const PlayerController = () => {
   const rotationSpeedRef = useRef(0);
   const smoothedDirectionRef = useRef(new Vector3(0, 0, -1));
   const verticalVelocity = useRef(0);
+  const surfaceName = useRef("ground");
+  const wallContactTimer = useRef(0);
+  const moveDirection = useRef(new Vector3());
+  const slideVector = useRef(new Vector3());
 
   const isTouchScreen = useTouchScreen();
 
@@ -104,7 +109,11 @@ export const PlayerController = () => {
 
     // Adjust max speed for time trial mode
     const baseMaxSpeed = kartSettings.speed.max;
-    const maxSpeed = (baseMaxSpeed * speedFactor) + (turbo.current > 0 ? 40 : 0);
+    // Dirt and grass slow the kart down (a boost still applies in full)
+    const surface = surfaceName.current;
+    const offRoadFactor =
+      surface.includes("dirt") || surface.includes("grass") ? kartSettings.offRoad.speedFactor : 1;
+    const maxSpeed = (baseMaxSpeed * speedFactor * offRoadFactor) + (turbo.current > 0 ? 40 : 0);
 
     // Boost effects follow the turbo itself. Comparing maxSpeed against the base
     // speed left them on for the whole race in time trial mode.
@@ -238,6 +247,7 @@ export const PlayerController = () => {
     kart.rotation.y = 0;
     smoothedDirectionRef.current.set(0, 0, -1);
     verticalVelocity.current = 0;
+    wallContactTimer.current = 0;
 
     player.updateMatrixWorld(true);
     camera.position.copy(cameraGroupRef.current.getWorldPosition(new Vector3()));
@@ -277,6 +287,8 @@ export const PlayerController = () => {
     // Nothing below (e.g. off the edge of the map): keep the current height
     if (!hit) return;
 
+    surfaceName.current = hit.object.name;
+
     const targetY = hit.point.y + ground.heightOffset;
     if (targetY >= player.position.y) {
       verticalVelocity.current = 0;
@@ -286,6 +298,57 @@ export const PlayerController = () => {
       player.position.y = Math.max(targetY, player.position.y + verticalVelocity.current * delta);
       if (player.position.y === targetY) verticalVelocity.current = 0;
     }
+  }
+
+  // Moves the kart by (dx, dz), stopping at walls and sliding along them.
+  // Hitting a wall costs speed in proportion to how head-on the impact is.
+  function moveWithCollisions(player, dx, dz, scene, delta) {
+    const distance = Math.hypot(dx, dz);
+    if (distance < 1e-6) return;
+
+    const meshes = getGroundMeshes(scene);
+    const settings = kartSettings.collision;
+    const bumperY = player.position.y - kartSettings.ground.heightOffset + settings.bumperHeight;
+    const direction = moveDirection.current.set(dx / distance, 0, dz / distance);
+    wallContactTimer.current = Math.max(0, wallContactTimer.current - delta);
+
+    const wall = meshes.length
+      ? sweepForWall(meshes, player.position, bumperY, direction, distance, settings)
+      : null;
+    if (!wall) {
+      player.position.x += dx;
+      player.position.z += dz;
+      return;
+    }
+
+    // Move up to the wall
+    const travel = Math.min(distance, Math.max(0, wall.distance - settings.bumperRadius));
+    player.position.addScaledVector(direction, travel);
+
+    // Slide along it with the rest of the movement, if that way is clear
+    const remaining = distance - travel;
+    const slide = slideVector.current.copy(direction).multiplyScalar(remaining);
+    slide.addScaledVector(wall.normal, -slide.dot(wall.normal));
+    const slideDistance = slide.length();
+    if (slideDistance > 1e-4) {
+      slide.divideScalar(slideDistance);
+      const blocked = sweepForWall(meshes, player.position, bumperY, slide, slideDistance, settings);
+      const slideTravel = blocked
+        ? Math.min(slideDistance, Math.max(0, blocked.distance - settings.bumperRadius))
+        : slideDistance;
+      player.position.addScaledVector(slide, slideTravel);
+    }
+
+    // 0 for a glancing touch, 1 for head-on. Barrier blocks are bevelled, so
+    // contact flickers while scraping along them: a short grace period keeps
+    // that counting as one impact instead of many.
+    const impact = Math.max(0, -direction.dot(wall.normal));
+    if (wallContactTimer.current === 0) {
+      speedRef.current *= 1 - settings.impactSpeedLoss * impact;
+    } else {
+      speedRef.current = damp(speedRef.current, 0, settings.scrubDamping * impact * impact, delta);
+    }
+    wallContactTimer.current = settings.contactGraceTime;
   }
 
   function updatePlayer(player, speed, camera, kart, scene, delta) {
@@ -334,8 +397,13 @@ export const PlayerController = () => {
     const direction = smoothedDirectionRef.current;
 
     // Apply time trial movement factor to player position updates
-    player.position.x += direction.x * speed * delta * movementFactor;
-    player.position.z += direction.z * speed * delta * movementFactor;
+    moveWithCollisions(
+      player,
+      direction.x * speed * delta * movementFactor,
+      direction.z * speed * delta * movementFactor,
+      scene,
+      delta
+    );
 
     followGround(player, scene, delta);
 

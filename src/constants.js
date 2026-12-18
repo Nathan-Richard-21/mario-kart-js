@@ -15,6 +15,18 @@ export const kartSettings = {
     wheelProbeHeight: 1.5, // wheel rays start this far above the wheel
     wheelDropSpeed: 6, // max units/s a wheel drops to reach lower ground
   },
+  collision: {
+    bumperHeight: 0.6, // wall rays are cast this far above the ground
+    bumperRadius: 1.3, // distance from the kart's centre to its front bumper
+    halfWidth: 0.7, // corner rays are offset this far to each side
+    maxWallNormalY: 0.6, // surfaces steeper than ~53° count as walls
+    impactSpeedLoss: 0.7, // share of speed lost hitting a wall head-on
+    scrubDamping: 3, // speed lost while scraping along a wall
+    contactGraceTime: 0.3, // seconds a wall contact lasts, so scraping counts as one impact
+  },
+  offRoad: {
+    speedFactor: 0.6, // top speed on dirt or grass, relative to the road
+  },
 
 };
 
