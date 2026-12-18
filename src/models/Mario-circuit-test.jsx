@@ -11,6 +11,10 @@ import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh'
 import { useGameStore } from '../store'
 import { useRef } from 'react'
 
+// The track is Draco-compressed: use the decoder in public/draco instead of
+// Google's CDN (set before the preload at the bottom of this file runs)
+useGLTF.setDecoderPath('./draco/')
+
 export function Track(props) {
   const { nodes, materials, scene } = useGLTF('./models/mario-circuit-test-transformed.glb')
   const trackRef = useRef(null)

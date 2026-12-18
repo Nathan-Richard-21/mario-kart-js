@@ -75,12 +75,12 @@ export const useGameManager = create((set, get) => ({
     backgroundMusic.preload = 'auto';
     backgroundMusic.load();
     
-    const gameStartSound = new Audio('./music/level-completed.wav');
+    const gameStartSound = new Audio('./music/level-completed.mp3');
     gameStartSound.volume = EFFECTS_VOLUME * volume;
     gameStartSound.preload = 'auto';
     gameStartSound.load();
     
-    const gameOverSound = new Audio('./music/game-over.wav');
+    const gameOverSound = new Audio('./music/game-over.mp3');
     gameOverSound.volume = EFFECTS_VOLUME * volume;
     gameOverSound.preload = 'auto';
     gameOverSound.load();

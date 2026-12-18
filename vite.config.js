@@ -18,7 +18,7 @@ export default defineConfig({
          icons: [
            {
              src: 'icon.webp',
-             sizes: '192x192',
+             sizes: '512x512',
              type: 'image/webp'
            },
           

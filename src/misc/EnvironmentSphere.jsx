@@ -31,7 +31,8 @@ const color2 = "#137aff";
           <planeGeometry args={[1, 1]}/>
           <meshBasicMaterial color={new Color(0xFCEAC9).multiplyScalar(100)} map={sunTexture} transparent depthWrite={false} />
         </mesh>
-    <Environment preset={'warehouse'}>
+    {/* drei's "warehouse" preset, stored in public/hdri instead of loading from githack */}
+    <Environment files={'./hdri/empty_warehouse_01_1k.hdr'}>
       <mesh scale={100} position={[450,300, -1000]}>
         <planeGeometry args={[1, 1]}/>
         <meshBasicMaterial color={new Color(0xFCEAC9).multiplyScalar(5000)} map={sunTexture} transparent depthWrite={false} />
