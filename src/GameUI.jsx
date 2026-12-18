@@ -12,6 +12,12 @@ const GameUI = () => {
   const bestLapTime = useGameManager((state) => state.bestLapTime);
   const formatTime = useGameManager((state) => state.formatTime);
   const returnToHomepage = useGameManager((state) => state.returnToHomepage);
+  const totalLaps = useGameManager((state) => state.totalLaps);
+  const lapTimes = useGameManager((state) => state.lapTimes);
+  const raceNotice = useGameManager((state) => state.raceNotice);
+  const records = useGameManager((state) => state.records);
+  const newRecord = useGameManager((state) => state.newRecord);
+  const restartRace = useGameManager((state) => state.restartRace);
 
   // The timers change every frame, so they are read on render instead of subscribed to.
   // The 100ms refresh interval below re-renders this component to show the latest values.
@@ -24,6 +30,16 @@ const GameUI = () => {
   const intervalRef = useRef(null);
 
   const requestReset = useGameStore((state) => state.requestReset);
+
+  const modeRecords = records[isTimeTrial ? "trial" : "regular"] || {};
+  const lapLabel = `${Math.min(Math.max(currentLap, 1), totalLaps)}/${totalLaps}`;
+
+  // Same mode again: reset the times and the kart. The countdown starts
+  // again on its own (the track is already loaded).
+  const handleRetry = () => {
+    restartRace();
+    requestReset();
+  };
 
   useEffect(() => {
     if (gameOver) {
@@ -72,7 +88,7 @@ const GameUI = () => {
           <div className="time-container">
             <div className="lap-info">
               <span>LAP</span>
-              <span className="lap-counter">{currentLap}</span>
+              <span className="lap-counter">{lapLabel}</span>
             </div>
             <div className="time-item">
               <span>Lap Time:</span>
@@ -101,6 +117,10 @@ const GameUI = () => {
               <span className="position-label">Position</span>
               <span className="position-value">1st</span>
             </div>
+            <div className="lap-info">
+              <span>LAP</span>
+              <span className="lap-counter">{lapLabel}</span>
+            </div>
             <div className="total-time">
               <span>Time</span>
               <span className="time" key={`regular-total-${refreshKey}`}>{formatTime(totalTime)}</span>
@@ -113,24 +133,45 @@ const GameUI = () => {
         </div>
       )}
 
+      {gameStarted && !gameOver && currentLap === totalLaps && !raceNotice && (
+        <div className="race-notice final-lap" key="final-lap">FINAL LAP</div>
+      )}
+
+      {gameStarted && !gameOver && raceNotice && (
+        <div className="race-notice">
+          {raceNotice === "wrongWay" ? "WRONG WAY" : "OFF COURSE – PRESS R"}
+        </div>
+      )}
+
       {showGameOver && (
         <div className="game-over-modal">
           <div className="game-over-content">
-            <h2>Game Over</h2>
-            {isTimeTrial && (
-              <div className="time-trial-results">
-                <p className="total-time-result">
-                  Total Time: <span>{formatTime(totalTime)}</span>
+            <h2>Finished!</h2>
+            <div className="time-trial-results">
+              <p className="total-time-result">
+                Total Time: <span>{formatTime(totalTime)}</span>
+                {newRecord.total && <strong className="new-record"> New record!</strong>}
+              </p>
+              {lapTimes.map((lapTime, index) => (
+                <p className="lap-result" key={index}>
+                  Lap {index + 1}: <span>{formatTime(lapTime)}</span>
                 </p>
-                {bestLapTime && (
-                  <p className="best-lap-result">
-                    Best Lap: <span>{formatTime(bestLapTime)}</span>
-                  </p>
-                )}
-              </div>
-            )}
+              ))}
+              {bestLapTime && (
+                <p className="best-lap-result">
+                  Best Lap: <span>{formatTime(bestLapTime)}</span>
+                  {newRecord.lap && <strong className="new-record"> New record!</strong>}
+                </p>
+              )}
+              {modeRecords.total && (
+                <p className="record-result">
+                  Your records: <span>{formatTime(modeRecords.total)}</span> race,{" "}
+                  <span>{formatTime(modeRecords.lap)}</span> lap
+                </p>
+              )}
+            </div>
             <div className="game-over-buttons">
-              <button className="retry-btn">Retry</button>
+              <button className="retry-btn" onClick={handleRetry}>Retry</button>
               <button className="home-btn" onClick={returnToHomepage}>
                 Return to Homepage
               </button>

@@ -1,5 +1,4 @@
 import { Canvas } from "@react-three/fiber";
-import { Perf } from "r3f-perf";
 import { App } from "./App";
 import { Bvh, Preload } from "@react-three/drei";
 import { NoToneMapping } from "three";
@@ -14,7 +13,9 @@ export const WebGPUCanvas = () => {
             <Preload all/>
           </Bvh>
           
-      {/* <Perf /> */}
+      {/* To profile, add <Perf /> from "r3f-perf". Don't leave the import in:
+          r3f-perf ships its own copy of drei, which takes over three's loading
+          events in dev, so the loading screen never reaches 100%. */}
     </Canvas>
   );
 }

@@ -1,5 +1,25 @@
 import { create } from "zustand";
 
+const RECORDS_KEY = "kart-racer-records";
+
+// Best total and lap times per mode, kept in the browser between visits.
+// Storage can be unavailable (private browsing), so failures are ignored.
+const loadRecords = () => {
+  try {
+    return JSON.parse(localStorage.getItem(RECORDS_KEY)) || {};
+  } catch {
+    return {};
+  }
+};
+
+const saveRecords = (records) => {
+  try {
+    localStorage.setItem(RECORDS_KEY, JSON.stringify(records));
+  } catch {
+    // Not saved: the records still show for this visit
+  }
+};
+
 export const useGameManager = create((set, get) => ({
   // Game state
   isPlaying: false,
@@ -8,6 +28,7 @@ export const useGameManager = create((set, get) => ({
   gameOver: false,
   showHomepage: true,
   countdown: 3,
+  countdownRunning: false,
   
   // Audio
   backgroundMusic: null,
@@ -20,9 +41,15 @@ export const useGameManager = create((set, get) => ({
   currentLapTime: 0,
   currentLap: 0,
   totalTime: 0,
+  totalLaps: 3,
+
+  // Race state
+  raceNotice: null, // "wrongWay" | "offCourse" | null
+  records: loadRecords(), // { regular: { total, lap }, trial: { total, lap } }
+  newRecord: { total: false, lap: false },
   
   // Direct setters for emergency use
-  setGameStarted: () => set({ gameStarted: true, countdown: -1 }),
+  setGameStarted: () => set({ gameStarted: true, countdown: -1, countdownRunning: false }),
   
   // Game control functions
   startGame: (isTimeTrial = false) => {
@@ -76,6 +103,7 @@ export const useGameManager = create((set, get) => ({
       gameOver: false,
       showHomepage: false,
       countdown: 3,
+      countdownRunning: false,
       backgroundMusic,
       gameStartSound,
       gameOverSound,
@@ -83,15 +111,19 @@ export const useGameManager = create((set, get) => ({
       currentLapTime: 0,
       currentLap: 0,
       lapTimes: [],
+      bestLapTime: null,
+      raceNotice: null,
+      newRecord: { total: false, lap: false },
       // Add specific time trial performance settings
       timeTrialPerformanceMode: isTimeTrial
     });
   },
   
+  // Started by the loading screen once the track has loaded (also on Retry)
   startCountdown: () => {
+    if (get().countdownRunning) return;
     // Reset the countdown to ensure we start from 3
-    set({ countdown: 3 });
-    console.log("Countdown started: 3");
+    set({ countdown: 3, countdownRunning: true });
     
     // Start a timer that updates every second
     let currentCount = 3;
@@ -126,6 +158,7 @@ export const useGameManager = create((set, get) => ({
             console.log("GO countdown complete, starting game now");
             set({ 
               gameStarted: true,
+              countdownRunning: false,
               countdown: -1 // Set to -1 to completely remove the countdown display
             });
             console.log("Game started!");
@@ -166,6 +199,57 @@ export const useGameManager = create((set, get) => ({
     });
   },
   
+  // Called when the kart crosses the finish line after the last lap:
+  // saves any new best times, then ends the game.
+  finishRace: () => {
+    const { isTimeTrial, totalTime, lapTimes, records } = get();
+    const mode = isTimeTrial ? "trial" : "regular";
+    const best = records[mode] || {};
+    const bestLap = lapTimes.length ? Math.min(...lapTimes) : null;
+    const newRecord = {
+      total: !best.total || totalTime < best.total,
+      lap: bestLap !== null && (!best.lap || bestLap < best.lap),
+    };
+    const updated = {
+      ...records,
+      [mode]: {
+        total: newRecord.total ? totalTime : best.total,
+        lap: newRecord.lap ? bestLap : best.lap,
+      },
+    };
+    saveRecords(updated);
+    set({ records: updated, newRecord, raceNotice: null });
+    get().endGame();
+  },
+
+  // Back to the countdown in the same mode. The caller also resets the kart
+  // (requestReset) and starts the countdown.
+  restartRace: () => {
+    const { gameOverSound } = get();
+    if (gameOverSound) {
+      gameOverSound.pause();
+      gameOverSound.currentTime = 0;
+    }
+    set({
+      isPlaying: true,
+      gameStarted: false,
+      gameOver: false,
+      countdown: 3,
+      countdownRunning: false,
+      totalTime: 0,
+      currentLapTime: 0,
+      currentLap: 0,
+      lapTimes: [],
+      bestLapTime: null,
+      raceNotice: null,
+      newRecord: { total: false, lap: false },
+    });
+  },
+
+  setRaceNotice: (raceNotice) => {
+    if (get().raceNotice !== raceNotice) set({ raceNotice });
+  },
+
   returnToHomepage: () => {
     const { backgroundMusic, gameStartSound, gameOverSound } = get();
     
@@ -197,16 +281,14 @@ export const useGameManager = create((set, get) => ({
   },
   
   // Time trial functions
-  startLap: () => {
-    console.log("Starting new lap");
+  startLap: (lap) => {
     set({
       currentLapTime: 0,
-      currentLap: get().currentLap + 1
+      currentLap: lap ?? get().currentLap + 1
     });
   },
   
   endLap: (lapTime) => {
-    console.log("Ending lap with time:", lapTime);
     const { lapTimes, bestLapTime } = get();
     
     // Ensure lapTime is valid

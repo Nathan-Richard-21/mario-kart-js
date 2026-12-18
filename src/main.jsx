@@ -24,7 +24,6 @@ const Root = () => {
   // Individual selectors so Root does not re-render on every per-frame timer update
   const showHomepage = useGameManager((state) => state.showHomepage);
   const startGame = useGameManager((state) => state.startGame);
-  const startCountdown = useGameManager((state) => state.startCountdown);
   const gameStarted = useGameManager((state) => state.gameStarted);
 
   // Initialize audio context on user interaction
@@ -73,18 +72,13 @@ const Root = () => {
     };
   }, []);
 
+  // The loading screen starts the countdown once the track has loaded
   const handleStartGame = () => {
     startGame(false); // Regular mode
-    setTimeout(() => {
-      startCountdown(); // Start the countdown after state update completes
-    }, 100);
   };
 
   const handleTimeTrial = () => {
     startGame(true); // Time Trial mode
-    setTimeout(() => {
-      startCountdown(); // Start the countdown after state update completes
-    }, 100);
   };
 
   return (

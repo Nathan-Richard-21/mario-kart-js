@@ -13,6 +13,17 @@ export const LoadingScreen = () => {
   const { progress } = useProgress();
   const countdown = useGameManager((state) => state.countdown);
   const gameStarted = useGameManager((state) => state.gameStarted);
+  const isPlaying = useGameManager((state) => state.isPlaying);
+  const countdownRunning = useGameManager((state) => state.countdownRunning);
+  const startCountdown = useGameManager((state) => state.startCountdown);
+
+  // Count down only once the track has loaded, so a slow connection does not
+  // start the race behind the loading screen
+  useEffect(() => {
+    if (progress === 100 && isPlaying && !gameStarted && countdown === 3 && !countdownRunning) {
+      startCountdown();
+    }
+  }, [progress, isPlaying, gameStarted, countdown, countdownRunning, startCountdown]);
 
   const characters = BUTTON_TEXT.split("");
   const charactersWithoutSpaces = characters.filter((c) => !/\s/.test(c));
@@ -97,6 +108,7 @@ export const LoadingScreen = () => {
   }, [gameStarted, countdown]);
 
   return (
+    <>
     <div 
       className="loading-screen" 
       ref={screenRef}
@@ -141,22 +153,21 @@ export const LoadingScreen = () => {
             style={{ filter: "blur(100px)"}}
           />
         </>
-      ) : (
-        <>
-          {/* Game countdown overlay - Only show during countdown, hide after GO */}
-          {(!gameStarted && countdown >= 0) && (
-            <div 
-              className="countdown-overlay"
-            >
-              {countdown > 0 ? (
-                <div className="countdown-number" id="countdown-number">{countdown}</div>
-              ) : (
-                <div className="go-text" id="countdown-number">GO!</div>
-              )}
-            </div>
-          )}
-        </>
-      )}
+      ) : null}
     </div>
+    {/* Countdown overlay, outside the loading screen so that screen fading out
+        does not hide it (and so it shows again on Retry) */}
+    {progress === 100 && countdownRunning && !gameStarted && countdown >= 0 && (
+      <div 
+        className="countdown-overlay"
+      >
+        {countdown > 0 ? (
+          <div className="countdown-number" id="countdown-number">{countdown}</div>
+        ) : (
+          <div className="go-text" id="countdown-number">GO!</div>
+        )}
+      </div>
+    )}
+    </>
   );
 };

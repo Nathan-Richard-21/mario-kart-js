@@ -13,6 +13,8 @@ import { useGameManager } from "./gameManager";
 import { castDown, getGroundMeshes } from "./physics/ground";
 import { sweepForWall } from "./physics/collision";
 import { getSubSteps, lerpFactor } from "./physics/time";
+import { createProgressTracker, getLap, getPathDirection, getPathPose } from "./race/progress";
+import { FINISH_PROGRESS } from "./race/trackPath";
 
 export const PlayerController = () => {
   const rbRef = useRef(null);
@@ -53,6 +55,9 @@ export const PlayerController = () => {
   const moveDirection = useRef(new Vector3());
   const slideVector = useRef(new Vector3());
   const baseFov = useRef(null);
+  const tracker = useRef(createProgressTracker());
+  const highestLap = useRef(0);
+  const wrongWayTimer = useRef(0);
 
   const isTouchScreen = useTouchScreen();
 
@@ -105,7 +110,7 @@ export const PlayerController = () => {
     });
   };
 
-  function updateSpeed(forward, backward, joystickBrake, delta) {
+  function updateSpeed(forward, backward, joystickBrake, canDrive, delta) {
     // Apply time trial speed factor if in time trial mode
     const isTimeTrialMode = useGameManager.getState().isTimeTrial;
     const speedFactor = isTimeTrialMode ? kartSettings.speed.timeTrialSpeedFactor : 1.0;
@@ -131,11 +136,11 @@ export const PlayerController = () => {
     // (touchscreen laptops) or pulling the joystick down to brake.
     const touchAutoAccel =
       isTouchScreen && !gamepadRef.current && !keyboardUsed.current && !joystickBrake;
-    const forwardAccel = Number(
-      touchAutoAccel ||
-        forward ||
-        gamepadButtons.forward
-    );
+    // No driving during the countdown or after the finish
+    const forwardAccel = canDrive
+      ? Number(touchAutoAccel || forward || gamepadButtons.forward)
+      : 0;
+    const brake = canDrive && (backward || gamepadButtons.backward || joystickBrake);
 
     // Make the damping more responsive in time trial mode
     const dampingFactor = isTimeTrialMode ? 2.5 : 1.5;
@@ -144,7 +149,7 @@ export const PlayerController = () => {
     speedRef.current = damp(
       speedRef.current,
       maxSpeed * forwardAccel +
-        kartSettings.speed.min * Number(backward || gamepadButtons.backward || joystickBrake),
+        kartSettings.speed.min * Number(brake),
       dampingFactor,
       delta
     );
@@ -239,8 +244,20 @@ export const PlayerController = () => {
     }
   }
 
-  // Puts the kart back at the start line, facing forward, and snaps the camera behind it.
+  // Puts the kart back on the track and snaps the camera behind it: at the
+  // last point reached on the course during a race, otherwise at the start.
   function resetPlayer(player, kart, camera) {
+    const game = useGameManager.getState();
+    const toCheckpoint =
+      game.gameStarted && !game.gameOver && tracker.current.progress >= FINISH_PROGRESS;
+    const pose = toCheckpoint
+      ? getPathPose(tracker.current.index)
+      : { x: 0, z: 0, yaw: 0 };
+    if (!toCheckpoint) {
+      tracker.current.reset();
+      highestLap.current = 0;
+    }
+
     gsap.killTweensOf(jumpOffset);
     gsap.killTweensOf(backWheelOffset.current);
     jumpOffset.current = 0;
@@ -254,11 +271,13 @@ export const PlayerController = () => {
     driftDirection.current = driftDirections.none;
     driftPower.current = 0;
 
-    player.position.set(0, 0, 0);
-    player.rotation.set(0, 0, 0);
+    // The track is flat at the start and on the road, where the root sits at y = 0
+    player.position.set(pose.x, 0, pose.z);
+    player.rotation.set(0, pose.yaw, 0);
     kart.rotation.y = 0;
-    smoothedDirectionRef.current.set(0, 0, -1);
-    desiredDirection.current.set(0, 0, -1);
+    smoothedDirectionRef.current.set(-Math.sin(pose.yaw), 0, -Math.cos(pose.yaw));
+    desiredDirection.current.copy(smoothedDirectionRef.current);
+    wrongWayTimer.current = 0;
     verticalVelocity.current = 0;
     wallContactTimer.current = 0;
 
@@ -399,6 +418,35 @@ export const PlayerController = () => {
     }
   }
 
+  // Laps, finish and warnings, from the kart's progress along the track path.
+  function updateRace(player, delta) {
+    const game = useGameManager.getState();
+    if (!game.gameStarted || game.gameOver) return;
+
+    const progress = tracker.current.update(player.position.x, player.position.z);
+    const lap = getLap(progress.progress);
+    // Only a lap not reached before counts, so reversing over the line and
+    // crossing it again does not start a new lap.
+    if (lap > highestLap.current) {
+      if (highestLap.current >= 1) game.endLap(game.currentLapTime);
+      highestLap.current = lap;
+      if (lap > game.totalLaps) {
+        game.finishRace();
+        return;
+      }
+      game.startLap(lap);
+    }
+
+    const direction = getPathDirection(progress.index);
+    const heading = -Math.sin(player.rotation.y) * direction.x - Math.cos(player.rotation.y) * direction.z;
+    const goingBackwards = (heading < -0.3 && speedRef.current > 3) || (heading > 0.3 && speedRef.current < -3);
+    wrongWayTimer.current = goingBackwards ? wrongWayTimer.current + delta : 0;
+
+    game.setRaceNotice(
+      progress.distanceFromPath > 30 ? "offCourse" : wrongWayTimer.current > 1 ? "wrongWay" : null
+    );
+  }
+
   // Once per frame: turn the kart model into slides and move the camera.
   function updateKartAndCamera(camera, kart, delta) {
     const isTimeTrialMode = useGameManager.getState().isTimeTrial;
@@ -486,13 +534,17 @@ export const PlayerController = () => {
         gamepadRef.current.buttons[7].pressed;
       gamepadButtons.x = gamepadRef.current.axes[0];
     }
+    const game = useGameManager.getState();
+    const canDrive = game.gameStarted && !game.gameOver;
+
     for (let i = 0; i < count; i++) {
-      updateSpeed(forward, backward, joystickBrake, step);
+      updateSpeed(forward, backward, joystickBrake, canDrive, step);
       rotatePlayer(left, right, player, joystick.x, step);
       movePlayer(player, state.scene, step);
       driftPlayer(step);
     }
     updateKartAndCamera(camera, kart, frameDelta);
+    updateRace(player, frameDelta);
 
     setSpeed(speedRef.current);
     // Boost effects follow the turbo itself. Comparing maxSpeed against the base
@@ -501,7 +553,7 @@ export const PlayerController = () => {
     setPlayerPosition(player.position);
 
     const isJumpPressed = jumpButtonPressed || jump || gamepadButtons.jump;
-    jumpPlayer(isJumpPressed, left, right, joystick.x || gamepadButtons.x);
+    jumpPlayer(canDrive && isJumpPressed, left, right, joystick.x || gamepadButtons.x);
     getGamepad();
   });
 
