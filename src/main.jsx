@@ -1,13 +1,24 @@
-import { useEffect, useState, Suspense } from 'react'
+import { useEffect, useState, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import { WebGPUCanvas } from './WebGPUCanvas.jsx'
 import { MobileControls } from './mobile/MobileControls.jsx'
 import { LoadingScreen } from './LoadingScreen.jsx'
 import HomePage from './HomePage.jsx'
 import GameUI from './GameUI.jsx'
 import GameReadyCheck from './GameReadyCheck.jsx'
 import { useGameManager } from './gameManager.js'
+
+// The 3D game (three.js, R3F, post-processing, models) is split into its own
+// chunk so the homepage does not wait for it. It is fetched in the background
+// once the homepage is idle, so it is usually ready by the time a race starts.
+const loadGameCanvas = () => import('./WebGPUCanvas.jsx')
+const WebGPUCanvas = lazy(() => loadGameCanvas().then((module) => ({ default: module.WebGPUCanvas })))
+
+if ('requestIdleCallback' in window) {
+  window.requestIdleCallback(loadGameCanvas, { timeout: 3000 })
+} else {
+  setTimeout(loadGameCanvas, 2000)
+}
 
 const Root = () => {
   // Individual selectors so Root does not re-render on every per-frame timer update
