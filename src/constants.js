@@ -31,6 +31,14 @@ export const kartSettings = {
     maxStep: 1 / 120, // physics runs in steps no longer than this (seconds)
     maxFrameDelta: 0.25, // longer frames are capped (the game slows down only below 4 fps)
   },
+  boostPad: {
+    duration: 1.5, // seconds of turbo from driving over a boost pad
+  },
+  steering: {
+    fullTurnSpeed: 12, // steering reaches full strength at this speed, so slowing down tightens turns
+    turnStrength: 1.4, // regular mode; 1 would match the old top-speed turn rate
+    timeTrialTurnStrength: 1.33, // keeps time trial's old top-speed turn rate
+  },
   feel: {
     maxAcceleration: 35, // units/s², softens the launch (boosts are not limited)
     bodyLean: 0.6, // how far the body rolls out of a turn, at full steering and speed

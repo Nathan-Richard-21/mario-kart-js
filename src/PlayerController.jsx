@@ -194,10 +194,14 @@ export const PlayerController = () => {
       delta
     );
     
-    const turnAmount =
-      ((rotationSpeedRef.current *
-        (speedRef.current > 40 ? 40 : speedRef.current)) /
-        kartSettings.speed.max) * handlingFactor;
+    // Steering used to scale with speed all the way to the top, so the turning
+    // circle was the same (~45 units) at any speed and braking did not help on
+    // hairpins. Now it reaches full strength at a low speed: the slower the
+    // kart, the tighter it turns.
+    const steering = kartSettings.steering;
+    const speedGrip = Math.min(Math.max(speedRef.current / steering.fullTurnSpeed, -1), 1);
+    const turnStrength = isTimeTrialMode ? steering.timeTrialTurnStrength : steering.turnStrength;
+    const turnAmount = rotationSpeedRef.current * speedGrip * turnStrength * handlingFactor;
 
     // More responsive rotation damping in time trial mode
     const finalDampFactor = isTimeTrialMode ? 12 : 8;
@@ -388,6 +392,11 @@ export const PlayerController = () => {
     );
 
     followGround(player, scene, delta);
+
+    // Boost pads ("ground speed" in the track) give a short turbo
+    if (surfaceName.current.includes("speed")) {
+      turbo.current = Math.max(turbo.current, kartSettings.boostPad.duration);
+    }
   }
 
   // Once per frame: turn the kart model into slides and move the camera.
