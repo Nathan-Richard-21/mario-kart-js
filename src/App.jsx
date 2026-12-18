@@ -1,5 +1,5 @@
 import { Bvh, OrbitControls, KeyboardControls, Preload, useTexture,} from "@react-three/drei";
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect } from "react";
 import { TrackScene } from "./TrackScene";
 import { Lighting } from "./misc/Lighting";
 import VFXParticles from "./wawa-vfx/VFXParticles";
@@ -9,6 +9,7 @@ import { Skid } from "./particles/drift/Skid";
 import { Leva } from "leva";
 import { useGameStore } from "./store";
 import { useGameManager } from "./gameManager";
+import { kartSettings } from "./constants";
 
 export const App = () => {
   const controls = [
@@ -27,28 +28,23 @@ export const App = () => {
   const setNoiseTexture = useGameStore((state) => state.setNoiseTexture);
   const {camera} = useThree();
   
-  const { isTimeTrial, gameStarted, updateLapTime } = useGameManager();
-  
+  // Select only what this component needs: subscribing to the whole store
+  // re-rendered App on every frame, because updateLapTime writes to it each frame.
+  const gameStarted = useGameManager((state) => state.gameStarted);
+  const updateLapTime = useGameManager((state) => state.updateLapTime);
+
   // Update time in both game modes
-  const lastLogTimeRef = useRef(0);
-  
   useFrame((state, delta) => {
     if (gameStarted) {
-      // Ensure delta is positive and not too large to prevent weird jumps
-      const validDelta = Math.max(0, Math.min(delta, 0.1));
-      
+      // Ensure delta is positive and capped the same way as the kart physics,
+      // so lap times match the distance driven at any frame rate
+      const validDelta = Math.max(0, Math.min(delta, kartSettings.timestep.maxFrameDelta));
+
       // Convert to milliseconds for time display
       const deltaMs = validDelta * 1000;
-      
+
       // Update time for both time trial and regular mode
       updateLapTime(deltaMs);
-      
-      // Log timer updates occasionally (every 2 seconds) to avoid console spam
-      const now = performance.now();
-      if (now - lastLogTimeRef.current > 2000) {
-        lastLogTimeRef.current = now;
-        console.log(`Timer update: total=${formatTime(totalTime)}, lap=${isTimeTrial ? formatTime(currentLapTime) : "N/A"}`);
-      }
     }
   });
 

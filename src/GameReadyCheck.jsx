@@ -4,7 +4,9 @@ import { useGameManager } from './gameManager';
 // This component serves as a safety mechanism to ensure the game starts
 // even if there's an issue with the countdown process
 const GameReadyCheck = () => {
-  const { gameStarted, countdown, isPlaying } = useGameManager();
+  const gameStarted = useGameManager((state) => state.gameStarted);
+  const countdown = useGameManager((state) => state.countdown);
+  const isPlaying = useGameManager((state) => state.isPlaying);
   const setGameStarted = useGameManager((state) => state.setGameStarted);
   
   // If we're still showing the GO screen after 3 seconds, force game to start

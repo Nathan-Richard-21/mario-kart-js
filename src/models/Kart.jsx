@@ -8,15 +8,15 @@ import { useGLTF, useKeyboardControls, useProgress} from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { damp } from "three/src/math/MathUtils.js";
 import VFXEmitter from "../wawa-vfx/VFXEmitter.tsx";
-import { getDriftLevel } from "../constants.js";
+import { getDriftLevel, kartSettings } from "../constants.js";
 import { Glow } from "../particles/drift/glow/Glow.jsx";
 import { useGameStore } from "../store.js";
-import { Raycaster, Vector3} from "three";
+import { Vector3} from "three";
 import { KartDust } from "./KartDust.jsx";
 import { Sparks } from "../particles/sparks/Sparks.jsx";
 import { Skate } from "../particles/drift/Skate/Skate.jsx";
 import { Trails } from "../particles/sparks/Trails.jsx";
-const raycaster = new Raycaster();
+import { castDown, getGroundMeshes } from "../physics/ground.js";
 
 export function Kart({
   speed,
@@ -74,7 +74,10 @@ export function Kart({
   const flamePositionLeftRef = useRef(null);
   const flamePositionRightRef = useRef(null);
 
-  const groundMeshes = useRef([]);
+  const kartWorldPosition = useRef(new Vector3());
+  const bodyLean = useRef(0);
+  const bodyPitch = useRef(0);
+  const lastSpeed = useRef(0);
 
   const setFlamePositions = useGameStore((state) => state.setFlamePositions);
   const setBoostPower = useGameStore((state) => state.setBoostPower);
@@ -82,10 +85,10 @@ export function Kart({
   const setGroundPosition = useGameStore((state) => state.setGroundPosition);
   const setWheelPositions = useGameStore((state) => state.setWheelPositions);
   const { scene } = useThree();
-  const direction = new Vector3(0, -1, 0)
 
   function rotateWheels(left, right, delta) {
-    const rotationSpeed = speed.current * 0.01;
+    // 0.01 per frame at 60 fps, as a rate so wheels spin the same at any frame rate
+    const rotationSpeed = speed.current * 0.6 * delta;
     wheel0.current.rotation.x += rotationSpeed;
     wheel1.current.rotation.x += rotationSpeed;
     wheel2.current.rotation.x += rotationSpeed;
@@ -101,35 +104,37 @@ export function Kart({
     wheelRef.current.rotation.y = yRotation.current * Math.PI * 4;
   }
 
-  function getGroundPosition(wheelBase, wheel, offset = 0, wheelIndex, delta) {
+  // Wheel heights are local to the kart, which is parented to the player root.
+  // Hit points are in world space, so subtract the root's height (kartY).
+  function getGroundPosition(wheelBase, wheel, offset = 0, wheelIndex, meshes, kartY, delta) {
     const origin = new Vector3();
+    const ground = kartSettings.ground;
 
-
-  
     wheelBase.current.getWorldPosition(origin);
-  
-    raycaster.set(origin, direction);
-    raycaster.far = 3;
-    raycaster.firstHitOnly = true;
-  
-    const intersects = raycaster.intersectObjects(scene.children, true);
-  
-    if (intersects.length > 0) {
-      const hit = intersects[0];
-      if (hit.object.name.includes("ground")) {
-        const safeY = Math.max(
-          hit.point.y + 0.78 + jumpOffset.current + offset,
-          wheel.current.position.y - 0.1
-        );
-        wheel.current.position.y = safeY;
-  
-        wheel.current.lastSafeY = safeY;
-      }
-  
+
+    // Start the ray above the wheel so it still finds the ground on slopes
+    const hit = castDown(
+      meshes,
+      origin.x,
+      origin.y + ground.wheelProbeHeight,
+      origin.z,
+      ground.wheelProbeHeight + 3
+    );
+
+    if (hit) {
+      const targetY = hit.point.y - kartY + 0.78 + jumpOffset.current + offset;
+      // Rise instantly; drop at a fixed speed so landing does not depend on frame rate
+      const safeY = targetY >= wheel.current.position.y
+        ? targetY
+        : Math.max(targetY, wheel.current.position.y - ground.wheelDropSpeed * delta);
+      wheel.current.position.y = safeY;
+
+      wheel.current.lastSafeY = safeY;
+
       wheel.current.isOnDirt = hit.object.name.includes("dirt") &&
         speed.current > 5 &&
         jumpOffset.current === 0;
-  
+
       if ((wheelIndex === 2 || wheelIndex === 3) && driftPower.current > 0.01 && jumpOffset.current === 0 && offset < 0.05) {
         wheel.current.isOnDirt = true;
       }
@@ -174,7 +179,29 @@ export function Kart({
     return wheelPositions;
   }
 
-  function moveAndRotateKart(wheelPositions) {
+  // Body lean out of turns and pitch under acceleration and braking, on top of
+  // the tilt from the ground. The wheels stay planted, which reads as suspension.
+  function updateBodyMotion(delta) {
+    if (delta <= 0) return;
+    const feel = kartSettings.feel;
+    const acceleration = (speed.current - lastSpeed.current) / delta;
+    lastSpeed.current = speed.current;
+
+    const speedRatio = Math.min(Math.abs(speed.current) / kartSettings.speed.max, 1);
+    bodyLean.current = damp(
+      bodyLean.current,
+      yRotation.current * speedRatio * feel.bodyLean,
+      feel.bodyDamping,
+      delta
+    );
+    const targetPitch = Math.min(
+      Math.max(acceleration * feel.bodyPitch, -feel.maxBodyPitch),
+      feel.maxBodyPitch
+    );
+    bodyPitch.current = damp(bodyPitch.current, targetPitch, feel.bodyDamping, delta);
+  }
+
+  function moveAndRotateKart(wheelPositions, kartY) {
     const a = wheelPositions[0];
     const b = wheelPositions[1];
     const c = wheelPositions[2];
@@ -186,39 +213,31 @@ export function Kart({
     const averageYPos = 0.65 + (a.y + b.y + c.y + d.y) / 4;
     setGroundPosition(averageYPos);
 
-    bodyRef.current.rotation.x = pitch;
+    bodyRef.current.rotation.x = pitch - bodyPitch.current;
 
-    bodyRef.current.rotation.z = roll;
+    bodyRef.current.rotation.z = roll + bodyLean.current;
 
-    bodyRef.current.position.y = averageYPos + jumpOffset.current * 0.1;
+    bodyRef.current.position.y = averageYPos - kartY + jumpOffset.current * 0.1;
   }
   useFrame((_, delta) => {
     if (wheel0.current && wheel1.current && wheel2.current && wheel3.current) {
-      if (groundMeshes.current.length < 2) {
-        scene.traverse((obj) => {
-          if (
-            obj.isMesh &&
-            obj.name.includes("ground") &&
-            obj.geometry.boundsTree
-          ) {
-            groundMeshes.current.push(obj);
-          }
-        });
-      }
+      const meshes = getGroundMeshes(scene);
+      const kartY = groupRef.current.getWorldPosition(kartWorldPosition.current).y;
       const isDrifting = !!driftDirection.current && jumpOffset.current === 0;
       const { left, right } = get();
 
       rotateWheels(left, right, delta);
 
-      getGroundPosition(wheel0Base, wheel0, backWheelOffset.current.right, 0, delta);
-      getGroundPosition(wheel1Base, wheel1, backWheelOffset.current.left, 1, delta);
-      getGroundPosition(wheel2Base, wheel2, backWheelOffset.current.right, 2, delta);
-      getGroundPosition(wheel3Base, wheel3, backWheelOffset.current.left, 3, delta);
+      getGroundPosition(wheel0Base, wheel0, backWheelOffset.current.right, 0, meshes, kartY, delta);
+      getGroundPosition(wheel1Base, wheel1, backWheelOffset.current.left, 1, meshes, kartY, delta);
+      getGroundPosition(wheel2Base, wheel2, backWheelOffset.current.right, 2, meshes, kartY, delta);
+      getGroundPosition(wheel3Base, wheel3, backWheelOffset.current.left, 3, meshes, kartY, delta);
 
       const wheelPositions = getWheelPositions();
 
       setWheelPositions([...wheelPositions, bodyRef.current]);
-      moveAndRotateKart(wheelPositions, delta);
+      updateBodyMotion(delta);
+      moveAndRotateKart(wheelPositions, kartY);
 
       if (speed.current > 15) {
         smoke1Ref.current?.stopEmitting();

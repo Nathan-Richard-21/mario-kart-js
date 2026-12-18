@@ -1,26 +1,29 @@
 import { useEffect, useState, useRef } from "react";
 import { useGameManager } from "./gameManager";
+import { useGameStore } from "./store";
 import gsap from "gsap";
 import "./GameUI.css";
 
 const GameUI = () => {
-  const {
-    isTimeTrial,
-    gameStarted,
-    gameOver,
-    currentLap,
-    bestLapTime,
-    currentLapTime,
-    totalTime,
-    formatTime,
-    returnToHomepage,
-  } = useGameManager();
+  const isTimeTrial = useGameManager((state) => state.isTimeTrial);
+  const gameStarted = useGameManager((state) => state.gameStarted);
+  const gameOver = useGameManager((state) => state.gameOver);
+  const currentLap = useGameManager((state) => state.currentLap);
+  const bestLapTime = useGameManager((state) => state.bestLapTime);
+  const formatTime = useGameManager((state) => state.formatTime);
+  const returnToHomepage = useGameManager((state) => state.returnToHomepage);
+
+  // The timers change every frame, so they are read on render instead of subscribed to.
+  // The 100ms refresh interval below re-renders this component to show the latest values.
+  const { currentLapTime, totalTime } = useGameManager.getState();
 
   const [showGameOver, setShowGameOver] = useState(false);
 
   // Force refresh for timer updates
   const [refreshKey, setRefreshKey] = useState(0);
   const intervalRef = useRef(null);
+
+  const requestReset = useGameStore((state) => state.requestReset);
 
   useEffect(() => {
     if (gameOver) {
@@ -86,7 +89,7 @@ const GameUI = () => {
           </div>
           <div className="game-controls">
             <button className="game-btn" onClick={returnToHomepage}>Exit</button>
-            <button className="game-btn reset">Reset</button>
+            <button className="game-btn reset" onClick={requestReset}>Reset</button>
           </div>
         </div>
       )}
@@ -105,7 +108,7 @@ const GameUI = () => {
           </div>
           <div className="game-controls">
             <button className="game-btn" onClick={returnToHomepage}>Exit</button>
-            <button className="game-btn reset">Reset</button>
+            <button className="game-btn reset" onClick={requestReset}>Reset</button>
           </div>
         </div>
       )}

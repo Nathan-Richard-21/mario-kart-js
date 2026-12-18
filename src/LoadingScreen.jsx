@@ -11,10 +11,9 @@ export const LoadingScreen = () => {
   const backgroundRef = useRef(null);
   const screenRef = useRef(null);
   const { progress } = useProgress();
-  const { countdown, gameStarted } = useGameManager();
+  const countdown = useGameManager((state) => state.countdown);
+  const gameStarted = useGameManager((state) => state.gameStarted);
 
-  console.log("LoadingScreen render - gameStarted:", gameStarted, "countdown:", countdown);
-  
   const characters = BUTTON_TEXT.split("");
   const charactersWithoutSpaces = characters.filter((c) => !/\s/.test(c));
   let charIndex = 1;

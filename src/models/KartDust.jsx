@@ -14,13 +14,14 @@ export const KartDust = ({ wheelStates }) => {
       const position = wheel.position;
      
       ref.setPosition(position);
-      useGameStore.getState().setIsOnDirt(wheel.shouldEmit);
       if (wheel.shouldEmit) {
         ref.start();
       } else {
         ref.stop();
       }
     });
+    // On dirt if any wheel is (previously the last wheel checked overwrote the others)
+    useGameStore.getState().setIsOnDirt(wheelStates.some((wheel) => wheel.shouldEmit));
   })
 
   return (
