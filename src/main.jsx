@@ -10,13 +10,11 @@ import GameReadyCheck from './GameReadyCheck.jsx'
 import { useGameManager } from './gameManager.js'
 
 const Root = () => {
-  const { 
-    showHomepage, 
-    isPlaying, 
-    startGame, 
-    startCountdown, 
-    gameStarted 
-  } = useGameManager();
+  // Individual selectors so Root does not re-render on every per-frame timer update
+  const showHomepage = useGameManager((state) => state.showHomepage);
+  const startGame = useGameManager((state) => state.startGame);
+  const startCountdown = useGameManager((state) => state.startCountdown);
+  const gameStarted = useGameManager((state) => state.gameStarted);
 
   // Initialize audio context on user interaction
   useEffect(() => {

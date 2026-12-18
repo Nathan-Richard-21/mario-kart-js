@@ -4,17 +4,17 @@ import gsap from "gsap";
 import "./GameUI.css";
 
 const GameUI = () => {
-  const {
-    isTimeTrial,
-    gameStarted,
-    gameOver,
-    currentLap,
-    bestLapTime,
-    currentLapTime,
-    totalTime,
-    formatTime,
-    returnToHomepage,
-  } = useGameManager();
+  const isTimeTrial = useGameManager((state) => state.isTimeTrial);
+  const gameStarted = useGameManager((state) => state.gameStarted);
+  const gameOver = useGameManager((state) => state.gameOver);
+  const currentLap = useGameManager((state) => state.currentLap);
+  const bestLapTime = useGameManager((state) => state.bestLapTime);
+  const formatTime = useGameManager((state) => state.formatTime);
+  const returnToHomepage = useGameManager((state) => state.returnToHomepage);
+
+  // The timers change every frame, so they are read on render instead of subscribed to.
+  // The 100ms refresh interval below re-renders this component to show the latest values.
+  const { currentLapTime, totalTime } = useGameManager.getState();
 
   const [showGameOver, setShowGameOver] = useState(false);
 
