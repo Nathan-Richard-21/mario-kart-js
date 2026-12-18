@@ -46,6 +46,7 @@ export const getDriftLevel = (power) => {
 
   return {
     name: "none",
+    threshold: 0,
     color: "#ffffff",
     nbParticles: 5,
     level: 0,

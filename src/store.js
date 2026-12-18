@@ -28,5 +28,7 @@ export const useGameStore = create((set) => ({
   gamepad: null,
   setGamepad: (gamepad) => set({gamepad: gamepad}),
   isOnDirt:null,
-  setIsOnDirt: (isOnDirt) => set({isOnDirt: isOnDirt})
+  setIsOnDirt: (isOnDirt) => set({isOnDirt: isOnDirt}),
+  resetCount: 0,
+  requestReset: () => set((state) => ({resetCount: state.resetCount + 1}))
 }));

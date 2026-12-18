@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { useGameManager } from "./gameManager";
+import { useGameStore } from "./store";
 import gsap from "gsap";
 import "./GameUI.css";
 
@@ -21,6 +22,8 @@ const GameUI = () => {
   // Force refresh for timer updates
   const [refreshKey, setRefreshKey] = useState(0);
   const intervalRef = useRef(null);
+
+  const requestReset = useGameStore((state) => state.requestReset);
 
   useEffect(() => {
     if (gameOver) {
@@ -86,7 +89,7 @@ const GameUI = () => {
           </div>
           <div className="game-controls">
             <button className="game-btn" onClick={returnToHomepage}>Exit</button>
-            <button className="game-btn reset">Reset</button>
+            <button className="game-btn reset" onClick={requestReset}>Reset</button>
           </div>
         </div>
       )}
@@ -105,7 +108,7 @@ const GameUI = () => {
           </div>
           <div className="game-controls">
             <button className="game-btn" onClick={returnToHomepage}>Exit</button>
-            <button className="game-btn reset">Reset</button>
+            <button className="game-btn reset" onClick={requestReset}>Reset</button>
           </div>
         </div>
       )}

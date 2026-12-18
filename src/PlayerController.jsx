@@ -34,6 +34,9 @@ export const PlayerController = () => {
   });
   const gamepadRef = useRef(null);
   const inputTurn = useRef(0);
+  const keyboardUsed = useRef(false);
+  const resetIsHeld = useRef(false);
+  const lastResetCount = useRef(useGameStore.getState().resetCount);
 
   const [, get] = useKeyboardControls();
 
@@ -92,18 +95,18 @@ export const PlayerController = () => {
     });
   };
 
-  function updateSpeed(forward, backward, delta) {
+  function updateSpeed(forward, backward, joystickBrake, delta) {
     // Apply time trial speed factor if in time trial mode
     const isTimeTrialMode = useGameManager.getState().isTimeTrial;
-    const speedFactor = isTimeTrialMode ? kartSettings.timeTrialSpeedFactor || 1.5 : 1.0;
-    
+    const speedFactor = isTimeTrialMode ? kartSettings.speed.timeTrialSpeedFactor : 1.0;
+
     // Adjust max speed for time trial mode
     const baseMaxSpeed = kartSettings.speed.max;
     const maxSpeed = (baseMaxSpeed * speedFactor) + (turbo.current > 0 ? 40 : 0);
-    
-    maxSpeed > baseMaxSpeed
-      ? setIsBoosting(true)
-      : setIsBoosting(false);
+
+    // Boost effects follow the turbo itself. Comparing maxSpeed against the base
+    // speed left them on for the whole race in time trial mode.
+    setIsBoosting(turbo.current > 0);
 
     const gamepadButtons = {
       forward: false,
@@ -114,8 +117,12 @@ export const PlayerController = () => {
       gamepadButtons.forward = gamepadRef.current.buttons[0].pressed;
       gamepadButtons.backward = gamepadRef.current.buttons[1].pressed;
     }
+    // Touch devices auto-accelerate, unless the player is driving with a keyboard
+    // (touchscreen laptops) or pulling the joystick down to brake.
+    const touchAutoAccel =
+      isTouchScreen && !gamepadRef.current && !keyboardUsed.current && !joystickBrake;
     const forwardAccel = Number(
-      (isTouchScreen && !gamepadRef.current) ||
+      touchAutoAccel ||
         forward ||
         gamepadButtons.forward
     );
@@ -126,7 +133,7 @@ export const PlayerController = () => {
     speedRef.current = damp(
       speedRef.current,
       maxSpeed * forwardAccel +
-        kartSettings.speed.min * Number(backward || gamepadButtons.backward),
+        kartSettings.speed.min * Number(backward || gamepadButtons.backward || joystickBrake),
       dampingFactor,
       delta
     );
@@ -209,6 +216,31 @@ export const PlayerController = () => {
     }
   }
 
+  // Puts the kart back at the start line, facing forward, and snaps the camera behind it.
+  function resetPlayer(player, kart, camera) {
+    gsap.killTweensOf(jumpOffset);
+    gsap.killTweensOf(backWheelOffset.current);
+    jumpOffset.current = 0;
+    backWheelOffset.current.left = 0;
+    backWheelOffset.current.right = 0;
+    isJumping.current = false;
+
+    speedRef.current = 0;
+    rotationSpeedRef.current = 0;
+    turbo.current = 0;
+    driftDirection.current = driftDirections.none;
+    driftPower.current = 0;
+
+    player.position.set(0, 0, 0);
+    player.rotation.set(0, 0, 0);
+    kart.rotation.y = 0;
+    smoothedDirectionRef.current.set(0, 0, -1);
+
+    player.updateMatrixWorld(true);
+    camera.position.copy(cameraGroupRef.current.getWorldPosition(new Vector3()));
+    camera.lookAt(cameraLookAtRef.current.getWorldPosition(new Vector3()));
+  }
+
   function driftPlayer(delta) {
     if (driftDirection.current !== driftDirections.none) {
       driftPower.current += delta;
@@ -287,7 +319,23 @@ export const PlayerController = () => {
     const joystick = useGameStore.getState().joystick;
     const jumpButtonPressed = useGameStore.getState().jumpButtonPressed;
 
-    const { forward, backward, left, right, jump } = get();
+    const { forward, backward, left, right, jump, reset } = get();
+
+    if (forward || backward || left || right || jump) {
+      keyboardUsed.current = true;
+    }
+
+    // Reset on the R key (once per press) or the HUD Reset button
+    const resetCount = useGameStore.getState().resetCount;
+    if ((reset && !resetIsHeld.current) || resetCount !== lastResetCount.current) {
+      lastResetCount.current = resetCount;
+      resetPlayer(player, kart, camera);
+    }
+    resetIsHeld.current = reset;
+
+    // Pulling the joystick mostly downward brakes / reverses
+    const joystickBrake =
+      joystick.y < -0.5 && Math.abs(joystick.y) > Math.abs(joystick.x);
 
     const gamepadButtons = {
       jump: false,
@@ -300,7 +348,7 @@ export const PlayerController = () => {
         gamepadRef.current.buttons[7].pressed;
       gamepadButtons.x = gamepadRef.current.axes[0];
     }
-    updateSpeed(forward, backward, cappedDelta);
+    updateSpeed(forward, backward, joystickBrake, cappedDelta);
     rotatePlayer(left, right, player, joystick.x, cappedDelta);
     updatePlayer(player, speedRef.current, camera, kart, cappedDelta);
     const isJumpPressed = jumpButtonPressed || jump || gamepadButtons.jump;
