@@ -4,7 +4,8 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
 
 export default [
-  { ignores: ['dist'] },
+  // Vendored, pre-built code: the Draco decoder and the joystick library's build output
+  { ignores: ['dist', 'public/draco', 'src/mobile/react-joystick-component/build'] },
   {
     files: ['**/*.{js,jsx}'],
     languageOptions: {

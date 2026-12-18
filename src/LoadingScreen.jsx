@@ -29,18 +29,15 @@ export const LoadingScreen = () => {
   const charactersWithoutSpaces = characters.filter((c) => !/\s/.test(c));
   let charIndex = 1;
   
+  // Once loaded, fade the loading screen out so the countdown shows over the
+  // track. (The background image is no longer rendered at 100%, so animating
+  // it only warned "GSAP target null" and the fade never ran.)
   useGSAP(() => {
     if(progress === 100){
-      gsap.to(backgroundRef.current,{
-        filter: "blur(0px)",
-        duration: 1,
-        delay: 1,
-        onComplete:() => {
-          gsap.to(screenRef.current,{
-            autoAlpha: 0,
-            duration: 0.5
-          })
-        }
+      gsap.to(screenRef.current,{
+        autoAlpha: 0,
+        duration: 0.5,
+        delay: 0.3
       })
     }
     
@@ -63,7 +60,6 @@ export const LoadingScreen = () => {
   useEffect(() => {
     // When game has started, remove the loading screen completely
     if (gameStarted) {
-      console.log("Game started, hiding loading screen");
       gsap.to(screenRef.current, {
         autoAlpha: 0, // Make it completely transparent
         duration: 0.5,
@@ -72,14 +68,12 @@ export const LoadingScreen = () => {
           // After fading out, remove it from the layout
           if (screenRef.current) {
             screenRef.current.style.display = 'none';
-            console.log("Loading screen hidden completely");
           }
         }
       });
     }
     // Handle countdown animations
     else if (countdown === 0) {
-      console.log("Countdown reached GO!");
       // Make the GO text visible with animation
       const goTextEl = document.getElementById('countdown-number');
       if (goTextEl) {
@@ -95,7 +89,6 @@ export const LoadingScreen = () => {
               setTimeout(() => {
                 // Double-check we're still at GO and game hasn't started
                 if (!gameStarted && countdown === 0) {
-                  console.log("Manually triggering game start from GO animation");
                   // Force game to start if it hasn't yet
                   useGameManager.getState().setGameStarted();
                 }

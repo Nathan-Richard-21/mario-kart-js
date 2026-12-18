@@ -1,4 +1,4 @@
-import { useEffect, useState, Suspense, lazy } from 'react'
+import { useEffect, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { MobileControls } from './mobile/MobileControls.jsx'
@@ -47,9 +47,8 @@ const Root = () => {
             audioCtx.resume();
           }
           
-          console.log('Audio initialized');
         }
-      } catch (e) {
+      } catch {
         console.warn('Web Audio API not supported');
       }
       

@@ -85,7 +85,6 @@ export const PlayerController = () => {
   const setSpeed = useGameStore((state) => state.setSpeed);
   const setGamepad = useGameStore((state) => state.setGamepad);
 
-  const isTimeTrial = useGameManager.getState().isTimeTrial;
 
   const getGamepad = () => {
     if (navigator.getGamepads) {

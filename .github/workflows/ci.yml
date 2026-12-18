@@ -26,11 +26,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # The codebase has existing lint errors, so lint is reported but does not
-      # fail the job yet. Remove continue-on-error once `npm run lint` passes.
       - name: Lint
         run: npm run lint
-        continue-on-error: true
 
       - name: Build
         run: npm run build

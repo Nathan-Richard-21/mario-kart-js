@@ -13,7 +13,6 @@ const GameReadyCheck = () => {
   useEffect(() => {
     if (isPlaying && countdown === 0 && !gameStarted) {
       const safetyTimer = setTimeout(() => {
-        console.log("Safety mechanism: Force starting game after countdown");
         setGameStarted();
       }, 3000);
       

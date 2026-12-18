@@ -9,7 +9,6 @@ import { useGameStore } from "../../../store";
 
 
 export const Glow = forwardRef(({ driftDirection }, ref) => {
-  const materialRef = useRef(null);
   const sparkRef = useRef(null);
   let noiseTexture = null;
   
@@ -39,7 +38,6 @@ export const Glow = forwardRef(({ driftDirection }, ref) => {
       if(noiseTexture === null){
         noiseTexture = useGameStore.getState().noiseTexture;
         material.uniforms.noiseTexture.value = noiseTexture;
-        console.log(noiseTexture);
         
       }
     }

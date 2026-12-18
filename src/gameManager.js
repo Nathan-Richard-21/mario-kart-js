@@ -85,15 +85,6 @@ export const useGameManager = create((set, get) => ({
     gameOverSound.preload = 'auto';
     gameOverSound.load();
     
-    // Add event listeners to handle audio playback issues
-    backgroundMusic.addEventListener('canplaythrough', () => {
-      console.log('Background music ready to play');
-    });
-    
-    gameStartSound.addEventListener('canplaythrough', () => {
-      console.log('Start sound ready to play');
-    });
-    
     // Setup audio context to ensure audio can play (fixes iOS/Safari issues)
     try {
       const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -103,12 +94,11 @@ export const useGameManager = create((set, get) => ({
       if (audioContext.state === 'suspended') {
         audioContext.resume();
       }
-    } catch (e) {
+    } catch {
       console.warn('Web Audio API not supported in this browser');
     }
     
     // Apply performance optimizations for time trial mode
-    console.log(`Starting game in ${isTimeTrial ? 'Time Trial' : 'Regular'} mode`);
     
     set({
       isPlaying: true,
@@ -145,7 +135,6 @@ export const useGameManager = create((set, get) => ({
     let currentCount = 3;
     const countdownInterval = setInterval(() => {
       currentCount -= 1;
-      console.log("Countdown tick:", currentCount);
       
       if (currentCount >= 0) {
         // Update the countdown state
@@ -159,30 +148,27 @@ export const useGameManager = create((set, get) => ({
           // Play sound effects
           try {
             if (gameStartSound) {
-              gameStartSound.play().catch(err => console.log("Error playing start sound:", err));
+              gameStartSound.play().catch(err => console.warn("Error playing start sound:", err));
             }
             
             if (backgroundMusic) {
-              backgroundMusic.play().catch(err => console.log("Error playing background music:", err));
+              backgroundMusic.play().catch(err => console.warn("Error playing background music:", err));
             }
           } catch (error) {
             console.error("Error playing audio:", error);
           }
           
           // Show "GO!" for a short time, then start the game
-          const goTimeout = setTimeout(() => {
-            console.log("GO countdown complete, starting game now");
+          setTimeout(() => {
             set({ 
               gameStarted: true,
               countdownRunning: false,
               countdown: -1 // Set to -1 to completely remove the countdown display
             });
-            console.log("Game started!");
             
             // Double check to ensure game is actually started after a short delay
             setTimeout(() => {
               if (!get().gameStarted) {
-                console.log("Recovery: Game didn't start properly, forcing start");
                 set({ gameStarted: true, countdown: -1 });
               }
             }, 300);
@@ -358,11 +344,6 @@ export const useGameManager = create((set, get) => ({
       if (validDelta < 0) {
         console.warn("Negative delta time:", delta);
         return; // Don't update with negative values
-      }
-      
-      // If it's the first update, log it
-      if (get().totalTime === 0) {
-        console.log("First lap time update with delta:", validDelta);
       }
       
       // Update lap times with validated delta
