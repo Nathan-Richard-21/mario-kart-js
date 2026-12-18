@@ -52,6 +52,7 @@ export const PlayerController = () => {
   const wallContactTimer = useRef(0);
   const moveDirection = useRef(new Vector3());
   const slideVector = useRef(new Vector3());
+  const baseFov = useRef(null);
 
   const isTouchScreen = useTouchScreen();
 
@@ -139,6 +140,7 @@ export const PlayerController = () => {
     // Make the damping more responsive in time trial mode
     const dampingFactor = isTimeTrialMode ? 2.5 : 1.5;
     
+    const previousSpeed = speedRef.current;
     speedRef.current = damp(
       speedRef.current,
       maxSpeed * forwardAccel +
@@ -146,6 +148,12 @@ export const PlayerController = () => {
       dampingFactor,
       delta
     );
+    // Limit how hard the kart pulls away, so it builds up speed instead of
+    // jumping to it (boosts still kick in at once)
+    if (turbo.current <= 0 && speedRef.current > previousSpeed) {
+      const maxGain = kartSettings.feel.maxAcceleration * speedFactor * delta;
+      speedRef.current = Math.min(speedRef.current, previousSpeed + maxGain);
+    }
     if (speedRef.current < 20) {
       driftDirection.current = driftDirections.none;
       driftPower.current = 0;
@@ -409,6 +417,17 @@ export const PlayerController = () => {
       cameraGroupRef.current.getWorldPosition(new Vector3()),
       lerpFactor(cameraLerpFactor, delta)
     );
+
+    // Widen the view with speed and boosts, for a sense of speed
+    const feel = kartSettings.feel;
+    if (baseFov.current === null) baseFov.current = camera.fov;
+    const speedRatio = Math.min(Math.max(speedRef.current / kartSettings.speed.max, 0), 1);
+    const targetFov =
+      baseFov.current + feel.speedFov * speedRatio + (turbo.current > 0 ? feel.boostFov : 0);
+    if (Math.abs(camera.fov - targetFov) > 0.01) {
+      camera.fov = damp(camera.fov, targetFov, feel.fovDamping, delta);
+      camera.updateProjectionMatrix();
+    }
   }
 
   useFrame((state, delta) => {

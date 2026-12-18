@@ -31,6 +31,16 @@ export const kartSettings = {
     maxStep: 1 / 120, // physics runs in steps no longer than this (seconds)
     maxFrameDelta: 0.25, // longer frames are capped (the game slows down only below 4 fps)
   },
+  feel: {
+    maxAcceleration: 35, // units/s², softens the launch (boosts are not limited)
+    bodyLean: 0.6, // how far the body rolls out of a turn, at full steering and speed
+    bodyPitch: 0.002, // radians of body pitch per unit/s² of acceleration
+    maxBodyPitch: 0.08, // limit for the nose lifting or diving
+    bodyDamping: 6, // how quickly lean and pitch follow
+    speedFov: 8, // extra camera field of view (degrees) at top speed
+    boostFov: 6, // extra field of view while boosting
+    fovDamping: 4, // how quickly the field of view follows
+  },
 
 };
 

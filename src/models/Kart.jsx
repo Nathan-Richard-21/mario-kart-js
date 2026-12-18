@@ -75,6 +75,9 @@ export function Kart({
   const flamePositionRightRef = useRef(null);
 
   const kartWorldPosition = useRef(new Vector3());
+  const bodyLean = useRef(0);
+  const bodyPitch = useRef(0);
+  const lastSpeed = useRef(0);
 
   const setFlamePositions = useGameStore((state) => state.setFlamePositions);
   const setBoostPower = useGameStore((state) => state.setBoostPower);
@@ -176,6 +179,28 @@ export function Kart({
     return wheelPositions;
   }
 
+  // Body lean out of turns and pitch under acceleration and braking, on top of
+  // the tilt from the ground. The wheels stay planted, which reads as suspension.
+  function updateBodyMotion(delta) {
+    if (delta <= 0) return;
+    const feel = kartSettings.feel;
+    const acceleration = (speed.current - lastSpeed.current) / delta;
+    lastSpeed.current = speed.current;
+
+    const speedRatio = Math.min(Math.abs(speed.current) / kartSettings.speed.max, 1);
+    bodyLean.current = damp(
+      bodyLean.current,
+      yRotation.current * speedRatio * feel.bodyLean,
+      feel.bodyDamping,
+      delta
+    );
+    const targetPitch = Math.min(
+      Math.max(acceleration * feel.bodyPitch, -feel.maxBodyPitch),
+      feel.maxBodyPitch
+    );
+    bodyPitch.current = damp(bodyPitch.current, targetPitch, feel.bodyDamping, delta);
+  }
+
   function moveAndRotateKart(wheelPositions, kartY) {
     const a = wheelPositions[0];
     const b = wheelPositions[1];
@@ -188,9 +213,9 @@ export function Kart({
     const averageYPos = 0.65 + (a.y + b.y + c.y + d.y) / 4;
     setGroundPosition(averageYPos);
 
-    bodyRef.current.rotation.x = pitch;
+    bodyRef.current.rotation.x = pitch - bodyPitch.current;
 
-    bodyRef.current.rotation.z = roll;
+    bodyRef.current.rotation.z = roll + bodyLean.current;
 
     bodyRef.current.position.y = averageYPos - kartY + jumpOffset.current * 0.1;
   }
@@ -211,6 +236,7 @@ export function Kart({
       const wheelPositions = getWheelPositions();
 
       setWheelPositions([...wheelPositions, bodyRef.current]);
+      updateBodyMotion(delta);
       moveAndRotateKart(wheelPositions, kartY);
 
       if (speed.current > 15) {
