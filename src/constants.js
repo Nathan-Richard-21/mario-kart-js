@@ -27,6 +27,10 @@ export const kartSettings = {
   offRoad: {
     speedFactor: 0.6, // top speed on dirt or grass, relative to the road
   },
+  timestep: {
+    maxStep: 1 / 120, // physics runs in steps no longer than this (seconds)
+    maxFrameDelta: 0.25, // longer frames are capped (the game slows down only below 4 fps)
+  },
 
 };
 

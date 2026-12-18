@@ -9,6 +9,7 @@ import { Skid } from "./particles/drift/Skid";
 import { Leva } from "leva";
 import { useGameStore } from "./store";
 import { useGameManager } from "./gameManager";
+import { kartSettings } from "./constants";
 
 export const App = () => {
   const controls = [
@@ -35,8 +36,9 @@ export const App = () => {
   // Update time in both game modes
   useFrame((state, delta) => {
     if (gameStarted) {
-      // Ensure delta is positive and not too large to prevent weird jumps
-      const validDelta = Math.max(0, Math.min(delta, 0.1));
+      // Ensure delta is positive and capped the same way as the kart physics,
+      // so lap times match the distance driven at any frame rate
+      const validDelta = Math.max(0, Math.min(delta, kartSettings.timestep.maxFrameDelta));
 
       // Convert to milliseconds for time display
       const deltaMs = validDelta * 1000;

@@ -12,6 +12,7 @@ import VFXEmitter from "./wawa-vfx/VFXEmitter";
 import { useGameManager } from "./gameManager";
 import { castDown, getGroundMeshes } from "./physics/ground";
 import { sweepForWall } from "./physics/collision";
+import { getSubSteps, lerpFactor } from "./physics/time";
 
 export const PlayerController = () => {
   const rbRef = useRef(null);
@@ -45,6 +46,7 @@ export const PlayerController = () => {
   const speedRef = useRef(0);
   const rotationSpeedRef = useRef(0);
   const smoothedDirectionRef = useRef(new Vector3(0, 0, -1));
+  const desiredDirection = useRef(new Vector3(0, 0, -1));
   const verticalVelocity = useRef(0);
   const surfaceName = useRef("ground");
   const wallContactTimer = useRef(0);
@@ -115,10 +117,6 @@ export const PlayerController = () => {
       surface.includes("dirt") || surface.includes("grass") ? kartSettings.offRoad.speedFactor : 1;
     const maxSpeed = (baseMaxSpeed * speedFactor * offRoadFactor) + (turbo.current > 0 ? 40 : 0);
 
-    // Boost effects follow the turbo itself. Comparing maxSpeed against the base
-    // speed left them on for the whole race in time trial mode.
-    setIsBoosting(turbo.current > 0);
-
     const gamepadButtons = {
       forward: false,
       backward: false,
@@ -148,7 +146,6 @@ export const PlayerController = () => {
       dampingFactor,
       delta
     );
-    setSpeed(speedRef.current);
     if (speedRef.current < 20) {
       driftDirection.current = driftDirections.none;
       driftPower.current = 0;
@@ -189,15 +186,18 @@ export const PlayerController = () => {
       delta
     );
     
-    const targetRotation =
-      player.rotation.y +
+    const turnAmount =
       ((rotationSpeedRef.current *
         (speedRef.current > 40 ? 40 : speedRef.current)) /
         kartSettings.speed.max) * handlingFactor;
 
     // More responsive rotation damping in time trial mode
     const finalDampFactor = isTimeTrialMode ? 12 : 8;
-    player.rotation.y = damp(player.rotation.y, targetRotation, finalDampFactor, delta);
+    // This used to damp towards (rotation + turnAmount) every frame, which
+    // turned faster or slower depending on frame rate. As a rate it gives the
+    // same turn per second as that did at 60 fps, at any frame rate.
+    const turnRate = turnAmount * 60 * (1 - Math.exp(-finalDampFactor / 60));
+    player.rotation.y += turnRate * delta;
   }
 
   function jumpPlayer(spaceKey, left, right, joystickX) {
@@ -246,6 +246,7 @@ export const PlayerController = () => {
     player.rotation.set(0, 0, 0);
     kart.rotation.y = 0;
     smoothedDirectionRef.current.set(0, 0, -1);
+    desiredDirection.current.set(0, 0, -1);
     verticalVelocity.current = 0;
     wallContactTimer.current = 0;
 
@@ -351,12 +352,14 @@ export const PlayerController = () => {
     wallContactTimer.current = settings.contactGraceTime;
   }
 
-  function updatePlayer(player, speed, camera, kart, scene, delta) {
+  // One physics step: steer the movement direction towards where the kart
+  // points, then move (with collisions) and follow the ground.
+  function movePlayer(player, scene, delta) {
     // Apply time trial specific adjustments
     const isTimeTrialMode = useGameManager.getState().isTimeTrial;
     const movementFactor = isTimeTrialMode ? 1.5 : 1.0;
-    
-    const desiredDirection = new Vector3(
+
+    desiredDirection.current.set(
       -Math.sin(player.rotation.y),
       0,
       -Math.cos(player.rotation.y)
@@ -364,12 +367,30 @@ export const PlayerController = () => {
 
     // More responsive direction change in time trial mode
     const directionLerpFactor = isTimeTrialMode ? 18 : 12;
-    smoothedDirectionRef.current.lerp(desiredDirection, directionLerpFactor * delta);
+    smoothedDirectionRef.current.lerp(desiredDirection.current, lerpFactor(directionLerpFactor, delta));
+    const direction = smoothedDirectionRef.current;
+
+    // Apply time trial movement factor to player position updates
+    moveWithCollisions(
+      player,
+      direction.x * speedRef.current * delta * movementFactor,
+      direction.z * speedRef.current * delta * movementFactor,
+      scene,
+      delta
+    );
+
+    followGround(player, scene, delta);
+  }
+
+  // Once per frame: turn the kart model into slides and move the camera.
+  function updateKartAndCamera(camera, kart, delta) {
+    const isTimeTrialMode = useGameManager.getState().isTimeTrial;
+    const desired = desiredDirection.current;
     const dir = smoothedDirectionRef.current;
 
     const angle = Math.atan2(
-      desiredDirection.x * dir.z - desiredDirection.z * dir.x,
-      desiredDirection.x * dir.x + desiredDirection.z * dir.z
+      desired.x * dir.z - desired.z * dir.x,
+      desired.x * dir.x + desired.z * dir.z
     );
 
     // More responsive kart rotation in time trial mode
@@ -386,28 +407,8 @@ export const PlayerController = () => {
     camera.lookAt(cameraLookAtRef.current.getWorldPosition(new Vector3()));
     camera.position.lerp(
       cameraGroupRef.current.getWorldPosition(new Vector3()),
-      cameraLerpFactor * delta
+      lerpFactor(cameraLerpFactor, delta)
     );
-
-    // const body = useGameStore.getState().body;
-    // if(body){
-    //   cameraGroupRef.current.position.y = lerp(cameraGroupRef.current.position.y, body.position.y + 2, 8 * delta);
-    //   cameraLookAtRef.current.position.y = body.position.y;
-    // }
-    const direction = smoothedDirectionRef.current;
-
-    // Apply time trial movement factor to player position updates
-    moveWithCollisions(
-      player,
-      direction.x * speed * delta * movementFactor,
-      direction.z * speed * delta * movementFactor,
-      scene,
-      delta
-    );
-
-    followGround(player, scene, delta);
-
-    setPlayerPosition(player.position);
   }
 
   useFrame((state, delta) => {
@@ -419,13 +420,11 @@ export const PlayerController = () => {
 
     if (!player || !cameraGroup || !kart) return;
     
-    // Get time trial status from the game manager
-    const isTimeTrial = useGameManager.getState().isTimeTrial;
-    
-    // Use a smaller delta cap for time trial mode to ensure fast responses
-    // This ensures physics updates are more consistent and responsive 
-    const maxDelta = isTimeTrial ? 0.05 : 0.1;
-    const cappedDelta = Math.min(delta, maxDelta);
+    // Physics runs in equal steps of at most 1/120 s, so the kart moves the
+    // same distance per second at any frame rate. (Previously each frame was
+    // capped at 0.1 s, or 0.05 s in time trial, so slow devices ran in slow motion.)
+    const timestep = kartSettings.timestep;
+    const { count, step, frameDelta } = getSubSteps(delta, timestep.maxStep, timestep.maxFrameDelta);
 
     const joystick = useGameStore.getState().joystick;
     const jumpButtonPressed = useGameStore.getState().jumpButtonPressed;
@@ -459,12 +458,22 @@ export const PlayerController = () => {
         gamepadRef.current.buttons[7].pressed;
       gamepadButtons.x = gamepadRef.current.axes[0];
     }
-    updateSpeed(forward, backward, joystickBrake, cappedDelta);
-    rotatePlayer(left, right, player, joystick.x, cappedDelta);
-    updatePlayer(player, speedRef.current, camera, kart, state.scene, cappedDelta);
+    for (let i = 0; i < count; i++) {
+      updateSpeed(forward, backward, joystickBrake, step);
+      rotatePlayer(left, right, player, joystick.x, step);
+      movePlayer(player, state.scene, step);
+      driftPlayer(step);
+    }
+    updateKartAndCamera(camera, kart, frameDelta);
+
+    setSpeed(speedRef.current);
+    // Boost effects follow the turbo itself. Comparing maxSpeed against the base
+    // speed left them on for the whole race in time trial mode.
+    setIsBoosting(turbo.current > 0);
+    setPlayerPosition(player.position);
+
     const isJumpPressed = jumpButtonPressed || jump || gamepadButtons.jump;
     jumpPlayer(isJumpPressed, left, right, joystick.x || gamepadButtons.x);
-    driftPlayer(cappedDelta);
     getGamepad();
   });
 

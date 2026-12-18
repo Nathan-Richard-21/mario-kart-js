@@ -84,7 +84,8 @@ export function Kart({
   const { scene } = useThree();
 
   function rotateWheels(left, right, delta) {
-    const rotationSpeed = speed.current * 0.01;
+    // 0.01 per frame at 60 fps, as a rate so wheels spin the same at any frame rate
+    const rotationSpeed = speed.current * 0.6 * delta;
     wheel0.current.rotation.x += rotationSpeed;
     wheel1.current.rotation.x += rotationSpeed;
     wheel2.current.rotation.x += rotationSpeed;
