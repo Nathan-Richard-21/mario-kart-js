@@ -10,6 +10,7 @@ import { Leva } from "leva";
 import { useGameStore } from "./store";
 import { useGameManager } from "./gameManager";
 import { kartSettings } from "./constants";
+import { useSettings } from "./settings";
 
 export const App = () => {
   const controls = [
@@ -32,6 +33,8 @@ export const App = () => {
   // re-rendered App on every frame, because updateLapTime writes to it each frame.
   const gameStarted = useGameManager((state) => state.gameStarted);
   const updateLapTime = useGameManager((state) => state.updateLapTime);
+  // The floating confetti (10,000 particles) only on high quality
+  const quality = useSettings((state) => state.quality);
 
   // Update time in both game modes
   useFrame((state, delta) => {
@@ -60,6 +63,7 @@ export const App = () => {
   return (
 
       <>
+          {quality === "high" && (
                 <VFXParticles
             name="confettis"
             geometry={<boxGeometry args={[0.5, 1, 0.01]} />}
@@ -74,6 +78,7 @@ export const App = () => {
             }}
             // alphaMap={smokeTexture}
           />
+          )}
 
           <VFXParticles
             name="smoke"

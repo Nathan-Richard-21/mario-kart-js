@@ -15,6 +15,7 @@ import { sweepForWall } from "./physics/collision";
 import { getSubSteps, lerpFactor } from "./physics/time";
 import { createProgressTracker, getLap, getPathDirection, getPathPose } from "./race/progress";
 import { FINISH_PROGRESS } from "./race/trackPath";
+import { useSettings } from "./settings";
 
 export const PlayerController = () => {
   const rbRef = useRef(null);
@@ -60,6 +61,7 @@ export const PlayerController = () => {
   const wrongWayTimer = useRef(0);
 
   const isTouchScreen = useTouchScreen();
+  const quality = useSettings((state) => state.quality);
 
   const setPlayerPosition = useGameStore((state) => state.setPlayerPosition);
   const setIsBoosting = useGameStore((state) => state.setIsBoosting);
@@ -564,6 +566,7 @@ export const PlayerController = () => {
         <group ref={cameraGroupRef} position={[0, 2, 5]}></group>
 
         <group ref={kartRef}>
+          {quality === "high" && (
           <VFXEmitter
             emitter="confettis"
             settings={{
@@ -597,6 +600,7 @@ export const PlayerController = () => {
               size: [0.5, 1],
             }}
           />
+          )}
 
           <Kart
             speed={speedRef}
