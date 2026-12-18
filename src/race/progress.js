@@ -2,7 +2,7 @@ import { trackPath, FINISH_PROGRESS } from "./trackPath";
 
 const SEARCH_BEHIND = 6; // path points searched behind the last known point
 const SEARCH_AHEAD = 10; // and ahead of it (a point is ~4 units)
-const MAX_OFF_PATH = 30; // further than this from the path counts as off course
+const MAX_OFF_PATH = 45; // further than this from the path counts as off course (wide corners reach ~35)
 
 // Follows a kart along the track path. `progress` counts path points driven
 // in the right direction, including laps (it goes down when driving backwards),

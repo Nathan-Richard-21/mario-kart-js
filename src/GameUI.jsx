@@ -3,6 +3,7 @@ import { useGameManager } from "./gameManager";
 import { useGameStore } from "./store";
 import gsap from "gsap";
 import { useSettings } from "./settings";
+import { kartSettings } from "./constants";
 import "./GameUI.css";
 
 const GameUI = () => {
@@ -16,6 +17,7 @@ const GameUI = () => {
   const totalLaps = useGameManager((state) => state.totalLaps);
   const lapTimes = useGameManager((state) => state.lapTimes);
   const raceNotice = useGameManager((state) => state.raceNotice);
+  const racePosition = useGameManager((state) => state.racePosition);
   const records = useGameManager((state) => state.records);
   const newRecord = useGameManager((state) => state.newRecord);
   const restartRace = useGameManager((state) => state.restartRace);
@@ -40,6 +42,8 @@ const GameUI = () => {
   const requestReset = useGameStore((state) => state.requestReset);
 
   const modeRecords = records[isTimeTrial ? "trial" : "regular"] || {};
+  const racers = kartSettings.race.opponents + 1;
+  const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
   const lapLabel = `${Math.min(Math.max(currentLap, 1), totalLaps)}/${totalLaps}`;
 
   // Same mode again: reset the times and the kart. The countdown starts
@@ -139,7 +143,7 @@ const GameUI = () => {
           <div className="game-info">
             <div className="position">
               <span className="position-label">Position</span>
-              <span className="position-value">1st</span>
+              <span className="position-value">{ordinal(racePosition)}</span>
             </div>
             <div className="lap-info">
               <span>LAP</span>
@@ -206,6 +210,11 @@ const GameUI = () => {
           <div className="game-over-content">
             <h2>Finished!</h2>
             <div className="time-trial-results">
+              {!isTimeTrial && (
+                <p className="total-time-result">
+                  Position: <span>{ordinal(racePosition)}</span> of {racers}
+                </p>
+              )}
               <p className="total-time-result">
                 Total Time: <span>{formatTime(totalTime)}</span>
                 {newRecord.total && <strong className="new-record"> New record!</strong>}

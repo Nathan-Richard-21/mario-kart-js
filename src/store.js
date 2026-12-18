@@ -29,6 +29,11 @@ export const useGameStore = create((set) => ({
   setGamepad: (gamepad) => set({gamepad: gamepad}),
   isOnDirt:null,
   setIsOnDirt: (isOnDirt) => set({isOnDirt: isOnDirt}),
+  // Race: the computer karts' state and the player's progress tracker
+  opponents: [],
+  setOpponents: (opponents) => set({ opponents }),
+  playerTracker: null,
+  setPlayerTracker: (playerTracker) => set({ playerTracker }),
   resetCount: 0,
   requestReset: () => set((state) => ({resetCount: state.resetCount + 1}))
 }));

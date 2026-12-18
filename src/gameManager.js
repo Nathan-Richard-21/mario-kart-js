@@ -52,6 +52,7 @@ export const useGameManager = create((set, get) => ({
 
   // Race state
   raceNotice: null, // "wrongWay" | "offCourse" | null
+  racePosition: 1, // the player's place among all racers
   records: loadRecords(), // { regular: { total, lap }, trial: { total, lap } }
   newRecord: { total: false, lap: false },
   
@@ -125,6 +126,7 @@ export const useGameManager = create((set, get) => ({
       lapTimes: [],
       bestLapTime: null,
       raceNotice: null,
+      racePosition: 1,
       newRecord: { total: false, lap: false },
       // Add specific time trial performance settings
       timeTrialPerformanceMode: isTimeTrial
@@ -256,6 +258,7 @@ export const useGameManager = create((set, get) => ({
       lapTimes: [],
       bestLapTime: null,
       raceNotice: null,
+      racePosition: 1,
       newRecord: { total: false, lap: false },
     });
   },
@@ -277,6 +280,10 @@ export const useGameManager = create((set, get) => ({
     if (backgroundMusic) backgroundMusic.volume = MUSIC_VOLUME * volume;
     if (gameStartSound) gameStartSound.volume = EFFECTS_VOLUME * volume;
     if (gameOverSound) gameOverSound.volume = EFFECTS_VOLUME * volume;
+  },
+
+  setRacePosition: (racePosition) => {
+    if (get().racePosition !== racePosition) set({ racePosition });
   },
 
   setRaceNotice: (raceNotice) => {

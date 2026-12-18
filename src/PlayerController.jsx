@@ -14,6 +14,7 @@ import { castDown, getGroundMeshes } from "./physics/ground";
 import { sweepForWall } from "./physics/collision";
 import { getSubSteps, lerpFactor } from "./physics/time";
 import { createProgressTracker, getLap, getPathDirection, getPathPose } from "./race/progress";
+import { getPlayerPosition } from "./race/opponents";
 import { FINISH_PROGRESS } from "./race/trackPath";
 import { useSettings } from "./settings";
 import { createEngineSound } from "./audio/engine";
@@ -65,6 +66,12 @@ export const PlayerController = () => {
   useEffect(() => {
     engineSound.current = createEngineSound();
     return () => engineSound.current.dispose();
+  }, []);
+
+  // The opponents rank themselves against the player's progress
+  useEffect(() => {
+    useGameStore.getState().setPlayerTracker(tracker.current);
+    return () => useGameStore.getState().setPlayerTracker(null);
   }, []);
 
   const isTouchScreen = useTouchScreen();
@@ -392,6 +399,22 @@ export const PlayerController = () => {
     wallContactTimer.current = settings.contactGraceTime;
   }
 
+  // Karts closer than two kart radii are pushed apart, and the player loses
+  // a little speed while touching one.
+  function bumpOpponents(player) {
+    const minDistance = kartSettings.race.kartRadius * 2;
+    for (const kart of useGameStore.getState().opponents) {
+      const dx = player.position.x - kart.x;
+      const dz = player.position.z - kart.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance >= minDistance || distance < 1e-4) continue;
+      const push = minDistance - distance;
+      player.position.x += (dx / distance) * push;
+      player.position.z += (dz / distance) * push;
+      speedRef.current *= 0.98;
+    }
+  }
+
   // One physics step: steer the movement direction towards where the kart
   // points, then move (with collisions) and follow the ground.
   function movePlayer(player, scene, delta) {
@@ -420,6 +443,7 @@ export const PlayerController = () => {
     );
 
     followGround(player, scene, delta);
+    bumpOpponents(player);
 
     // Boost pads ("ground speed" in the track) give a short turbo
     if (surfaceName.current.includes("speed")) {
@@ -433,6 +457,8 @@ export const PlayerController = () => {
     if (!game.gameStarted || game.gameOver) return;
 
     const progress = tracker.current.update(player.position.x, player.position.z);
+    const opponents = useGameStore.getState().opponents;
+    if (opponents.length) game.setRacePosition(getPlayerPosition(opponents, progress.progress));
     const lap = getLap(progress.progress);
     // Only a lap not reached before counts, so reversing over the line and
     // crossing it again does not start a new lap.
@@ -452,7 +478,7 @@ export const PlayerController = () => {
     wrongWayTimer.current = goingBackwards ? wrongWayTimer.current + delta : 0;
 
     game.setRaceNotice(
-      progress.distanceFromPath > 30 ? "offCourse" : wrongWayTimer.current > 1 ? "wrongWay" : null
+      progress.distanceFromPath > 45 ? "offCourse" : wrongWayTimer.current > 1 ? "wrongWay" : null
     );
   }
 

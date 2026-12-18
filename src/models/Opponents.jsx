@@ -1,0 +1,100 @@
+import { useGLTF } from "@react-three/drei";
+import { useFrame } from "@react-three/fiber";
+import { useEffect, useMemo, useRef } from "react";
+import { kartSettings } from "../constants";
+import { useGameManager } from "../gameManager";
+import { useGameStore } from "../store";
+import { createOpponents, resetOpponents, updateOpponents } from "../race/opponents";
+
+const COLORS = ["#ff6b6b", "#5ab0ff", "#7dff6a", "#ffd23f", "#c77dff", "#ff9f43", "#3fffd2"];
+
+// The computer-driven karts: the kart model without particles, tinted per
+// kart, placed each frame from the opponents' race state.
+export function Opponents() {
+  const { nodes, materials } = useGLTF("/models/kart.glb");
+  const opponents = useMemo(() => createOpponents(kartSettings.race.opponents), []);
+  const roots = useRef([]);
+  const wheels = useRef(opponents.map(() => []));
+  const atGrid = useRef(false);
+  const setOpponents = useGameStore((state) => state.setOpponents);
+
+  const bodyMaterials = useMemo(
+    () =>
+      COLORS.map((color) => {
+        const material = materials.m_Body.clone();
+        material.color.set(color);
+        return material;
+      }),
+    [materials]
+  );
+
+  useEffect(() => {
+    setOpponents(opponents);
+    return () => setOpponents([]);
+  }, [opponents, setOpponents]);
+
+  useFrame((state, delta) => {
+    const game = useGameManager.getState();
+    if (game.paused) return;
+
+    if (!game.gameStarted) {
+      // On the grid until the race starts (again, after Retry)
+      if (!atGrid.current) {
+        resetOpponents(opponents);
+        atGrid.current = true;
+      }
+    } else {
+      atGrid.current = false;
+      const tracker = useGameStore.getState().playerTracker;
+      updateOpponents(
+        opponents,
+        Math.min(delta, kartSettings.timestep.maxFrameDelta),
+        tracker ? tracker.progress : 0,
+        game.totalLaps,
+        game.totalTime,
+        state.clock.elapsedTime
+      );
+    }
+
+    opponents.forEach((kart, i) => {
+      const root = roots.current[i];
+      if (!root) return;
+      root.position.set(kart.x, 0, kart.z);
+      root.rotation.y = kart.yaw;
+      const spin = kart.speed * 0.6 * delta;
+      wheels.current[i].forEach((wheel) => (wheel.rotation.x += spin));
+    });
+  });
+
+  return opponents.map((kart, i) => (
+    <group
+      key={kart.index}
+      ref={(root) => {
+        roots.current[i] = root;
+      }}
+    >
+      <group position-y={-0.5} rotation-y={Math.PI}>
+        <mesh castShadow geometry={nodes.body.geometry} material={bodyMaterials[i % bodyMaterials.length]} position-y={-0.68}>
+          <mesh geometry={nodes.d_wheel.geometry} material={materials.m_Body} position={[0, 0.355, 0.542]} rotation={[-1.134, 0, 0]} />
+          <mesh geometry={nodes.booster.geometry} material={materials.m_Body} position={[0, 0.25, -0.55]} rotation={[0.279, 0, 0]} />
+        </mesh>
+        {[
+          [nodes.wheel_2, [-0.77, -0.83, -0.7]],
+          [nodes.wheel_3, [0.77, -0.83, -0.7]],
+          [nodes.wheel_1, [0.7, -0.83, 0.7]],
+          [nodes.wheel_0, [-0.7, -0.83, 0.7]],
+        ].map(([node, position], w) => (
+          <mesh
+            key={w}
+            geometry={node.geometry}
+            material={materials.m_Tire}
+            position={position}
+            ref={(wheel) => {
+              if (wheel && !wheels.current[i].includes(wheel)) wheels.current[i].push(wheel);
+            }}
+          />
+        ))}
+      </group>
+    </group>
+  ));
+}
