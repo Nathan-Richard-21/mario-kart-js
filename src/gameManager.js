@@ -1,4 +1,10 @@
 import { create } from "zustand";
+import { resumeAudio } from "./audio/engine";
+import { useSettings } from "./settings";
+
+// Base volumes of the music and sound effects, scaled by the volume setting
+const MUSIC_VOLUME = 0.3;
+const EFFECTS_VOLUME = 0.5;
 
 const RECORDS_KEY = "kart-racer-records";
 
@@ -29,6 +35,7 @@ export const useGameManager = create((set, get) => ({
   showHomepage: true,
   countdown: 3,
   countdownRunning: false,
+  paused: false,
   
   // Audio
   backgroundMusic: null,
@@ -53,21 +60,25 @@ export const useGameManager = create((set, get) => ({
   
   // Game control functions
   startGame: (isTimeTrial = false) => {
+    // Called from the start buttons' click, so sound is allowed to play
+    resumeAudio();
+    const volume = useSettings.getState().volume;
+
     // Preload audio files
     const backgroundMusic = new Audio('./music/Mario Kart Wii OST.mp3');
     backgroundMusic.loop = true;
-    backgroundMusic.volume = 0.3;
+    backgroundMusic.volume = MUSIC_VOLUME * volume;
     // Preload audio to prevent delayed playback
     backgroundMusic.preload = 'auto';
     backgroundMusic.load();
     
     const gameStartSound = new Audio('./music/level-completed.wav');
-    gameStartSound.volume = 0.5;
+    gameStartSound.volume = EFFECTS_VOLUME * volume;
     gameStartSound.preload = 'auto';
     gameStartSound.load();
     
     const gameOverSound = new Audio('./music/game-over.wav');
-    gameOverSound.volume = 0.5;
+    gameOverSound.volume = EFFECTS_VOLUME * volume;
     gameOverSound.preload = 'auto';
     gameOverSound.load();
     
@@ -104,6 +115,7 @@ export const useGameManager = create((set, get) => ({
       showHomepage: false,
       countdown: 3,
       countdownRunning: false,
+      paused: false,
       backgroundMusic,
       gameStartSound,
       gameOverSound,
@@ -195,7 +207,8 @@ export const useGameManager = create((set, get) => ({
     
     set({
       gameOver: true,
-      isPlaying: false
+      isPlaying: false,
+      paused: false
     });
   },
   
@@ -236,6 +249,7 @@ export const useGameManager = create((set, get) => ({
       gameOver: false,
       countdown: 3,
       countdownRunning: false,
+      paused: false,
       totalTime: 0,
       currentLapTime: 0,
       currentLap: 0,
@@ -244,6 +258,25 @@ export const useGameManager = create((set, get) => ({
       raceNotice: null,
       newRecord: { total: false, lap: false },
     });
+  },
+
+  // Pause during a race: the kart, timers and music stop
+  setPaused: (paused) => {
+    const { gameStarted, gameOver, backgroundMusic } = get();
+    if (paused && (!gameStarted || gameOver)) return;
+    if (backgroundMusic) {
+      if (paused) backgroundMusic.pause();
+      else backgroundMusic.play().catch(() => {});
+    }
+    set({ paused });
+  },
+
+  // Applies the volume setting to the music and sound effects
+  applyVolume: (volume) => {
+    const { backgroundMusic, gameStartSound, gameOverSound } = get();
+    if (backgroundMusic) backgroundMusic.volume = MUSIC_VOLUME * volume;
+    if (gameStartSound) gameStartSound.volume = EFFECTS_VOLUME * volume;
+    if (gameOverSound) gameOverSound.volume = EFFECTS_VOLUME * volume;
   },
 
   setRaceNotice: (raceNotice) => {
@@ -271,6 +304,7 @@ export const useGameManager = create((set, get) => ({
     set({
       showHomepage: true,
       isPlaying: false,
+      paused: false,
       gameStarted: false,
       gameOver: false,
       countdown: 3,
@@ -306,7 +340,7 @@ export const useGameManager = create((set, get) => ({
   },
   
   updateLapTime: (delta) => {
-    if (get().gameStarted && !get().gameOver) {
+    if (get().gameStarted && !get().gameOver && !get().paused) {
       // Ensure delta is a valid number
       const validDelta = isNaN(delta) ? 0 : delta;
       

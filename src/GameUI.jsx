@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { useGameManager } from "./gameManager";
 import { useGameStore } from "./store";
 import gsap from "gsap";
+import { useSettings } from "./settings";
 import "./GameUI.css";
 
 const GameUI = () => {
@@ -18,6 +19,13 @@ const GameUI = () => {
   const records = useGameManager((state) => state.records);
   const newRecord = useGameManager((state) => state.newRecord);
   const restartRace = useGameManager((state) => state.restartRace);
+  const paused = useGameManager((state) => state.paused);
+  const setPaused = useGameManager((state) => state.setPaused);
+  const applyVolume = useGameManager((state) => state.applyVolume);
+  const quality = useSettings((state) => state.quality);
+  const setQuality = useSettings((state) => state.setQuality);
+  const volume = useSettings((state) => state.volume);
+  const setVolume = useSettings((state) => state.setVolume);
 
   // The timers change every frame, so they are read on render instead of subscribed to.
   // The 100ms refresh interval below re-renders this component to show the latest values.
@@ -40,6 +48,21 @@ const GameUI = () => {
     restartRace();
     requestReset();
   };
+
+  // Escape or P pauses and resumes
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.code === "Escape" || event.code === "KeyP") {
+        setPaused(!useGameManager.getState().paused);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [setPaused]);
+
+  useEffect(() => {
+    applyVolume(volume);
+  }, [volume, applyVolume]);
 
   useEffect(() => {
     if (gameOver) {
@@ -104,6 +127,7 @@ const GameUI = () => {
             </div>
           </div>
           <div className="game-controls">
+            <button className="game-btn" onClick={() => setPaused(true)} aria-label="Pause">II</button>
             <button className="game-btn" onClick={returnToHomepage}>Exit</button>
             <button className="game-btn reset" onClick={requestReset}>Reset</button>
           </div>
@@ -127,6 +151,7 @@ const GameUI = () => {
             </div>
           </div>
           <div className="game-controls">
+            <button className="game-btn" onClick={() => setPaused(true)} aria-label="Pause">II</button>
             <button className="game-btn" onClick={returnToHomepage}>Exit</button>
             <button className="game-btn reset" onClick={requestReset}>Reset</button>
           </div>
@@ -140,6 +165,39 @@ const GameUI = () => {
       {gameStarted && !gameOver && raceNotice && (
         <div className="race-notice">
           {raceNotice === "wrongWay" ? "WRONG WAY" : "OFF COURSE – PRESS R"}
+        </div>
+      )}
+
+      {paused && (
+        <div className="game-over-modal pause-menu">
+          <div className="game-over-content">
+            <h2>Paused</h2>
+            <div className="settings">
+              <div className="setting">
+                <span>Graphics</span>
+                <div className="setting-options">
+                  <button className={quality === "high" ? "active" : ""} onClick={() => setQuality("high")}>High</button>
+                  <button className={quality === "low" ? "active" : ""} onClick={() => setQuality("low")}>Low (faster)</button>
+                </div>
+              </div>
+              <label className="setting">
+                <span>Volume</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={volume}
+                  onChange={(event) => setVolume(Number(event.target.value))}
+                />
+              </label>
+            </div>
+            <div className="game-over-buttons">
+              <button className="retry-btn" onClick={() => setPaused(false)}>Resume</button>
+              <button className="retry-btn" onClick={handleRetry}>Restart</button>
+              <button className="home-btn" onClick={returnToHomepage}>Exit</button>
+            </div>
+          </div>
         </div>
       )}
 

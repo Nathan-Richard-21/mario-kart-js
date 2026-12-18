@@ -1,7 +1,7 @@
 import { Kart } from "./models/Kart";
 import { useKeyboardControls } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Vector3 } from "three";
 import { damp } from "three/src/math/MathUtils.js";
 import { kartSettings } from "./constants";
@@ -16,6 +16,7 @@ import { getSubSteps, lerpFactor } from "./physics/time";
 import { createProgressTracker, getLap, getPathDirection, getPathPose } from "./race/progress";
 import { FINISH_PROGRESS } from "./race/trackPath";
 import { useSettings } from "./settings";
+import { createEngineSound } from "./audio/engine";
 
 export const PlayerController = () => {
   const rbRef = useRef(null);
@@ -59,6 +60,12 @@ export const PlayerController = () => {
   const tracker = useRef(createProgressTracker());
   const highestLap = useRef(0);
   const wrongWayTimer = useRef(0);
+  const engineSound = useRef(null);
+
+  useEffect(() => {
+    engineSound.current = createEngineSound();
+    return () => engineSound.current.dispose();
+  }, []);
 
   const isTouchScreen = useTouchScreen();
   const quality = useSettings((state) => state.quality);
@@ -497,6 +504,12 @@ export const PlayerController = () => {
     const camera = state.camera;
 
     if (!player || !cameraGroup || !kart) return;
+
+    // Paused: nothing moves, the engine goes quiet
+    if (useGameManager.getState().paused) {
+      engineSound.current?.update(0, false, 0, false);
+      return;
+    }
     
     // Physics runs in equal steps of at most 1/120 s, so the kart moves the
     // same distance per second at any frame rate. (Previously each frame was
@@ -553,6 +566,13 @@ export const PlayerController = () => {
     // speed left them on for the whole race in time trial mode.
     setIsBoosting(turbo.current > 0);
     setPlayerPosition(player.position);
+
+    engineSound.current?.update(
+      speedRef.current / kartSettings.speed.max,
+      turbo.current > 0,
+      useSettings.getState().volume,
+      game.gameStarted && !game.gameOver
+    );
 
     const isJumpPressed = jumpButtonPressed || jump || gamepadButtons.jump;
     jumpPlayer(canDrive && isJumpPressed, left, right, joystick.x || gamepadButtons.x);

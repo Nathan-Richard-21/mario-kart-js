@@ -194,6 +194,46 @@
   margin-left: 8px;
 }
 
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 20px;
+  text-align: left;
+}
+
+.setting {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  color: white;
+}
+
+.setting-options {
+  display: flex;
+  gap: 8px;
+}
+
+.setting-options button {
+  padding: 8px 14px;
+  border-radius: 50px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: transparent;
+  color: white;
+  cursor: pointer;
+}
+
+.setting-options button.active {
+  background: #0066B3;
+  border-color: #0066B3;
+}
+
+.setting input[type="range"] {
+  flex: 1;
+  max-width: 220px;
+}
+
 .race-notice {
   position: fixed;
   top: 30%;

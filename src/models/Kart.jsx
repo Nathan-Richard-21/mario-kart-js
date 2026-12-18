@@ -17,6 +17,7 @@ import { Sparks } from "../particles/sparks/Sparks.jsx";
 import { Skate } from "../particles/drift/Skate/Skate.jsx";
 import { Trails } from "../particles/sparks/Trails.jsx";
 import { castDown, getGroundMeshes } from "../physics/ground.js";
+import { useGameManager } from "../gameManager.js";
 
 export function Kart({
   speed,
@@ -220,6 +221,7 @@ export function Kart({
     bodyRef.current.position.y = averageYPos - kartY + jumpOffset.current * 0.1;
   }
   useFrame((_, delta) => {
+    if (useGameManager.getState().paused) return;
     if (wheel0.current && wheel1.current && wheel2.current && wheel3.current) {
       const meshes = getGroundMeshes(scene);
       const kartY = groupRef.current.getWorldPosition(kartWorldPosition.current).y;
