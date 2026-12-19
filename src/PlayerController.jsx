@@ -13,6 +13,7 @@ import { useGameManager } from "./gameManager";
 import { castDown, getGroundMeshes } from "./physics/ground";
 import { sweepForWall } from "./physics/collision";
 import { getSubSteps, lerpFactor } from "./physics/time";
+import { bounceOffWall, createVehicle, resetVehicle, stepVehicle } from "./physics/vehicle";
 import { createProgressTracker, getLap, getPathDirection, getPathPose } from "./race/progress";
 import { getPlayerPosition } from "./race/opponents";
 import { createGhostRecorder, saveGhost } from "./race/ghost";
@@ -49,15 +50,12 @@ export const PlayerController = () => {
 
   const [, get] = useKeyboardControls();
 
-  const speedRef = useRef(0);
-  const rotationSpeedRef = useRef(0);
-  const smoothedDirectionRef = useRef(new Vector3(0, 0, -1));
-  const desiredDirection = useRef(new Vector3(0, 0, -1));
+  const speedRef = useRef(0); // forward speed, read by the kart model and sounds
+  const vehicle = useRef(createVehicle());
   const verticalVelocity = useRef(0);
   const surfaceName = useRef("ground");
-  const wallContactTimer = useRef(0);
   const moveDirection = useRef(new Vector3());
-  const slideVector = useRef(new Vector3());
+  const cameraShake = useRef(0);
   const baseFov = useRef(null);
   const tracker = useRef(createProgressTracker());
   const highestLap = useRef(0);
@@ -71,10 +69,16 @@ export const PlayerController = () => {
     return () => engineSound.current.dispose();
   }, []);
 
-  // The opponents rank themselves against the player's progress
+  // The opponents rank themselves against the player's progress, and
+  // collide with the player's kart
   useEffect(() => {
-    useGameStore.getState().setPlayerTracker(tracker.current);
-    return () => useGameStore.getState().setPlayerTracker(null);
+    const store = useGameStore.getState();
+    store.setPlayerTracker(tracker.current);
+    store.setPlayerBody({ vehicle: vehicle.current, position: playerRef.current.position, impact: 0 });
+    return () => {
+      useGameStore.getState().setPlayerTracker(null);
+      useGameStore.getState().setPlayerBody(null);
+    };
   }, []);
 
   const isTouchScreen = useTouchScreen();
@@ -128,111 +132,55 @@ export const PlayerController = () => {
     });
   };
 
-  function updateSpeed(forward, backward, joystickBrake, canDrive, delta) {
-    // Apply time trial speed factor if in time trial mode
-    const isTimeTrialMode = useGameManager.getState().isTimeTrial;
-    const speedFactor = isTimeTrialMode ? kartSettings.speed.timeTrialSpeedFactor : 1.0;
+  // The player's controls as vehicle input: throttle, brake and steering
+  // from the keyboard, touch joystick or gamepad.
+  function readInput(forward, backward, left, right, joystick, joystickBrake, canDrive) {
+    const gamepad = gamepadRef.current;
+    const gamepadForward = gamepad ? gamepad.buttons[0].pressed : false;
+    const gamepadBackward = gamepad ? gamepad.buttons[1].pressed : false;
+    const gamepadX = gamepad ? gamepad.axes[0] : 0;
 
-    // Adjust max speed for time trial mode
-    const baseMaxSpeed = kartSettings.speed.max;
-    // Dirt and grass slow the kart down (a boost still applies in full)
-    const surface = surfaceName.current;
-    const offRoadFactor =
-      surface.includes("dirt") || surface.includes("grass") ? kartSettings.offRoad.speedFactor : 1;
-    const maxSpeed = (baseMaxSpeed * speedFactor * offRoadFactor) + (turbo.current > 0 ? 40 : 0);
-
-    const gamepadButtons = {
-      forward: false,
-      backward: false,
-    };
-
-    if (gamepadRef.current) {
-      gamepadButtons.forward = gamepadRef.current.buttons[0].pressed;
-      gamepadButtons.backward = gamepadRef.current.buttons[1].pressed;
-    }
     // Touch devices auto-accelerate, unless the player is driving with a keyboard
     // (touchscreen laptops) or pulling the joystick down to brake.
-    const touchAutoAccel =
-      isTouchScreen && !gamepadRef.current && !keyboardUsed.current && !joystickBrake;
+    const touchAutoAccel = isTouchScreen && !gamepad && !keyboardUsed.current && !joystickBrake;
     // No driving during the countdown or after the finish
-    const forwardAccel = canDrive
-      ? Number(touchAutoAccel || forward || gamepadButtons.forward)
-      : 0;
-    const brake = canDrive && (backward || gamepadButtons.backward || joystickBrake);
+    return {
+      throttle: canDrive && (touchAutoAccel || forward || gamepadForward) ? 1 : 0,
+      brake: canDrive && (backward || gamepadBackward || joystickBrake),
+      steer: Math.min(Math.max(Number(left) - Number(right) - joystick.x - gamepadX, -1), 1),
+    };
+  }
 
-    // Make the damping more responsive in time trial mode
-    const dampingFactor = isTimeTrialMode ? 2.5 : 1.5;
-    
-    const previousSpeed = speedRef.current;
-    speedRef.current = damp(
-      speedRef.current,
-      maxSpeed * forwardAccel +
-        kartSettings.speed.min * Number(brake),
-      dampingFactor,
-      delta
+  // One physics step of the player's kart: the vehicle model, then the move
+  // (stopping at walls), the ground, boost pads and drift charge.
+  function driveStep(player, scene, input, delta) {
+    const kartVehicle = vehicle.current;
+    const surface = surfaceName.current;
+    const drift = Math.sign(driftDirection.current);
+    stepVehicle(
+      kartVehicle,
+      { ...input, drift, boost: turbo.current > 0 },
+      delta,
+      { offRoad: surface.includes("dirt") || surface.includes("grass") }
     );
-    // Limit how hard the kart pulls away, so it builds up speed instead of
-    // jumping to it (boosts still kick in at once)
-    if (turbo.current <= 0 && speedRef.current > previousSpeed) {
-      const maxGain = kartSettings.feel.maxAcceleration * speedFactor * delta;
-      speedRef.current = Math.min(speedRef.current, previousSpeed + maxGain);
+    player.rotation.y = kartVehicle.heading;
+    speedRef.current = kartVehicle.forwardSpeed;
+    inputTurn.current = (kartVehicle.steer + driftDirection.current) * 0.1;
+
+    moveWithCollisions(player, kartVehicle.vx * delta, kartVehicle.vz * delta, scene);
+    followGround(player, scene, delta);
+
+    // Boost pads ("ground speed" in the track) give a short turbo
+    if (surfaceName.current.includes("speed")) {
+      turbo.current = Math.max(turbo.current, kartSettings.boostPad.duration);
     }
-    if (speedRef.current < 20) {
+    // Drifts need speed; they charge a boost while they last
+    if (speedRef.current < 15) {
       driftDirection.current = driftDirections.none;
       driftPower.current = 0;
     }
+    if (driftDirection.current !== driftDirections.none) driftPower.current += delta;
     turbo.current -= delta;
-  }
-
-  function rotatePlayer(left, right, player, joystickX, delta) {
-    // Apply time trial mode handling adjustments
-    const isTimeTrialMode = useGameManager.getState().isTimeTrial;
-    const handlingFactor = isTimeTrialMode ? 1.5 : 1.0;
-    
-    const gamepadJoystick = {
-      x: 0,
-    };
-
-    if (gamepadRef.current) {
-      gamepadJoystick.x = gamepadRef.current.axes[0];
-    }
-
-    // Make turning more responsive in time trial mode
-    const turnSensitivity = isTimeTrialMode ? 0.15 : 0.1;
-    
-    inputTurn.current =
-      (-gamepadJoystick.x -
-        joystickX +
-        (Number(left) - Number(right)) +
-        driftDirection.current) *
-      turnSensitivity;
-
-    // Faster rotation response in time trial mode
-    const rotationDampFactor = isTimeTrialMode ? 6 : 4;
-    
-    rotationSpeedRef.current = damp(
-      rotationSpeedRef.current,
-      inputTurn.current,
-      rotationDampFactor,
-      delta
-    );
-    
-    // Steering used to scale with speed all the way to the top, so the turning
-    // circle was the same (~45 units) at any speed and braking did not help on
-    // hairpins. Now it reaches full strength at a low speed: the slower the
-    // kart, the tighter it turns.
-    const steering = kartSettings.steering;
-    const speedGrip = Math.min(Math.max(speedRef.current / steering.fullTurnSpeed, -1), 1);
-    const turnStrength = isTimeTrialMode ? steering.timeTrialTurnStrength : steering.turnStrength;
-    const turnAmount = rotationSpeedRef.current * speedGrip * turnStrength * handlingFactor;
-
-    // More responsive rotation damping in time trial mode
-    const finalDampFactor = isTimeTrialMode ? 12 : 8;
-    // This used to damp towards (rotation + turnAmount) every frame, which
-    // turned faster or slower depending on frame rate. As a rate it gives the
-    // same turn per second as that did at 60 fps, at any frame rate.
-    const turnRate = turnAmount * 60 * (1 - Math.exp(-finalDampFactor / 60));
-    player.rotation.y += turnRate * delta;
   }
 
   function jumpPlayer(spaceKey, left, right, joystickX) {
@@ -284,7 +232,7 @@ export const PlayerController = () => {
     isJumping.current = false;
 
     speedRef.current = 0;
-    rotationSpeedRef.current = 0;
+    resetVehicle(vehicle.current, pose.yaw);
     turbo.current = 0;
     driftDirection.current = driftDirections.none;
     driftPower.current = 0;
@@ -293,22 +241,14 @@ export const PlayerController = () => {
     player.position.set(pose.x, 0, pose.z);
     player.rotation.set(0, pose.yaw, 0);
     kart.rotation.y = 0;
-    smoothedDirectionRef.current.set(-Math.sin(pose.yaw), 0, -Math.cos(pose.yaw));
-    desiredDirection.current.copy(smoothedDirectionRef.current);
     wrongWayTimer.current = 0;
     verticalVelocity.current = 0;
-    wallContactTimer.current = 0;
+    cameraShake.current = 0;
     ghostLapValid.current = false;
 
     player.updateMatrixWorld(true);
     camera.position.copy(cameraGroupRef.current.getWorldPosition(new Vector3()));
     camera.lookAt(cameraLookAtRef.current.getWorldPosition(new Vector3()));
-  }
-
-  function driftPlayer(delta) {
-    if (driftDirection.current !== driftDirections.none) {
-      driftPower.current += delta;
-    }
   }
 
   // Keeps the kart root at a fixed height above the ground below it, so the
@@ -351,9 +291,10 @@ export const PlayerController = () => {
     }
   }
 
-  // Moves the kart by (dx, dz), stopping at walls and sliding along them.
-  // Hitting a wall costs speed in proportion to how head-on the impact is.
-  function moveWithCollisions(player, dx, dz, scene, delta) {
+  // Moves the kart by (dx, dz). At a wall it stops at the wall and bounces
+  // off it (vehicle.bounceOffWall): the hit costs speed and an off-centre
+  // hit spins the kart. Scraping along a wall follows from the velocity.
+  function moveWithCollisions(player, dx, dz, scene) {
     const distance = Math.hypot(dx, dz);
     if (distance < 1e-6) return;
 
@@ -361,7 +302,6 @@ export const PlayerController = () => {
     const settings = kartSettings.collision;
     const bumperY = player.position.y - kartSettings.ground.heightOffset + settings.bumperHeight;
     const direction = moveDirection.current.set(dx / distance, 0, dz / distance);
-    wallContactTimer.current = Math.max(0, wallContactTimer.current - delta);
 
     const wall = meshes.length
       ? sweepForWall(meshes, player.position, bumperY, direction, distance, settings)
@@ -372,85 +312,20 @@ export const PlayerController = () => {
       return;
     }
 
-    // Move up to the wall
+    // Move up to the wall, then bounce
     const travel = Math.min(distance, Math.max(0, wall.distance - settings.bumperRadius));
     player.position.addScaledVector(direction, travel);
-
-    // Slide along it with the rest of the movement, if that way is clear
-    const remaining = distance - travel;
-    const slide = slideVector.current.copy(direction).multiplyScalar(remaining);
-    slide.addScaledVector(wall.normal, -slide.dot(wall.normal));
-    const slideDistance = slide.length();
-    if (slideDistance > 1e-4) {
-      slide.divideScalar(slideDistance);
-      const blocked = sweepForWall(meshes, player.position, bumperY, slide, slideDistance, settings);
-      const slideTravel = blocked
-        ? Math.min(slideDistance, Math.max(0, blocked.distance - settings.bumperRadius))
-        : slideDistance;
-      player.position.addScaledVector(slide, slideTravel);
-    }
-
-    // 0 for a glancing touch, 1 for head-on. Barrier blocks are bevelled, so
-    // contact flickers while scraping along them: a short grace period keeps
-    // that counting as one impact instead of many.
-    const impact = Math.max(0, -direction.dot(wall.normal));
-    if (wallContactTimer.current === 0) {
-      speedRef.current *= 1 - settings.impactSpeedLoss * impact;
-    } else {
-      speedRef.current = damp(speedRef.current, 0, settings.scrubDamping * impact * impact, delta);
-    }
-    wallContactTimer.current = settings.contactGraceTime;
+    const impact = bounceOffWall(vehicle.current, wall.normal.x, wall.normal.z, wall.side);
+    registerImpact(impact);
   }
 
-  // Karts closer than two kart radii are pushed apart, and the player loses
-  // a little speed while touching one.
-  function bumpOpponents(player) {
-    const minDistance = kartSettings.race.kartRadius * 2;
-    for (const kart of useGameStore.getState().opponents) {
-      const dx = player.position.x - kart.x;
-      const dz = player.position.z - kart.z;
-      const distance = Math.hypot(dx, dz);
-      if (distance >= minDistance || distance < 1e-4) continue;
-      const push = minDistance - distance;
-      player.position.x += (dx / distance) * push;
-      player.position.z += (dz / distance) * push;
-      speedRef.current *= 0.98;
-    }
-  }
-
-  // One physics step: steer the movement direction towards where the kart
-  // points, then move (with collisions) and follow the ground.
-  function movePlayer(player, scene, delta) {
-    // Apply time trial specific adjustments
-    const isTimeTrialMode = useGameManager.getState().isTimeTrial;
-    const movementFactor = isTimeTrialMode ? 1.5 : 1.0;
-
-    desiredDirection.current.set(
-      -Math.sin(player.rotation.y),
-      0,
-      -Math.cos(player.rotation.y)
-    );
-
-    // More responsive direction change in time trial mode
-    const directionLerpFactor = isTimeTrialMode ? 18 : 12;
-    smoothedDirectionRef.current.lerp(desiredDirection.current, lerpFactor(directionLerpFactor, delta));
-    const direction = smoothedDirectionRef.current;
-
-    // Apply time trial movement factor to player position updates
-    moveWithCollisions(
-      player,
-      direction.x * speedRef.current * delta * movementFactor,
-      direction.z * speedRef.current * delta * movementFactor,
-      scene,
-      delta
-    );
-
-    followGround(player, scene, delta);
-    bumpOpponents(player);
-
-    // Boost pads ("ground speed" in the track) give a short turbo
-    if (surfaceName.current.includes("speed")) {
-      turbo.current = Math.max(turbo.current, kartSettings.boostPad.duration);
+  // A hard hit (wall or kart) shakes the camera and makes a sound
+  function registerImpact(impact) {
+    if (impact < kartSettings.collision.shakeSpeed) return;
+    const strength = Math.min(impact / kartSettings.speed.max, 1);
+    if (strength > cameraShake.current) {
+      cameraShake.current = strength;
+      engineSound.current?.impact(strength, useSettings.getState().volume);
     }
   }
 
@@ -504,33 +379,24 @@ export const PlayerController = () => {
     );
   }
 
-  // Once per frame: turn the kart model into slides and move the camera.
+  // Once per frame: the kart model's drift angle and the camera.
   function updateKartAndCamera(camera, kart, delta) {
-    const isTimeTrialMode = useGameManager.getState().isTimeTrial;
-    const desired = desiredDirection.current;
-    const dir = smoothedDirectionRef.current;
+    kart.rotation.y = damp(kart.rotation.y, driftDirection.current * 0.1, 6, delta);
 
-    const angle = Math.atan2(
-      desired.x * dir.z - desired.z * dir.x,
-      desired.x * dir.x + desired.z * dir.z
-    );
-
-    // More responsive kart rotation in time trial mode
-    const kartRotationDampFactor = isTimeTrialMode ? 9 : 6;
-    kart.rotation.y = damp(
-      kart.rotation.y,
-      angle * 1.3 + driftDirection.current * 0.1,
-      kartRotationDampFactor,
-      delta
-    );
-
-    // Camera responsiveness in time trial mode
-    const cameraLerpFactor = isTimeTrialMode ? 12 : 8;
     camera.lookAt(cameraLookAtRef.current.getWorldPosition(new Vector3()));
     camera.position.lerp(
       cameraGroupRef.current.getWorldPosition(new Vector3()),
-      lerpFactor(cameraLerpFactor, delta)
+      lerpFactor(8, delta)
     );
+
+    // Crashes shake the camera, fading out quickly
+    if (cameraShake.current > 0.01) {
+      const amount = cameraShake.current * 0.35;
+      camera.position.x += (Math.random() - 0.5) * amount;
+      camera.position.y += (Math.random() - 0.5) * amount;
+      camera.position.z += (Math.random() - 0.5) * amount;
+      cameraShake.current *= Math.exp(-7 * delta);
+    }
 
     // Widen the view with speed and boosts, for a sense of speed
     const feel = kartSettings.feel;
@@ -599,12 +465,16 @@ export const PlayerController = () => {
     }
     const game = useGameManager.getState();
     const canDrive = game.gameStarted && !game.gameOver;
+    const input = readInput(forward, backward, left, right, joystick, joystickBrake, canDrive);
 
     for (let i = 0; i < count; i++) {
-      updateSpeed(forward, backward, joystickBrake, canDrive, step);
-      rotatePlayer(left, right, player, joystick.x, step);
-      movePlayer(player, state.scene, step);
-      driftPlayer(step);
+      driveStep(player, state.scene, input, step);
+    }
+    // Hits from other karts (resolved by the opponents)
+    const body = useGameStore.getState().playerBody;
+    if (body && body.impact) {
+      registerImpact(body.impact);
+      body.impact = 0;
     }
     updateKartAndCamera(camera, kart, frameDelta);
     updateRace(player, frameDelta);

@@ -7,7 +7,8 @@ import { loadGhost } from "./race/ghost";
 const MUSIC_VOLUME = 0.3;
 const EFFECTS_VOLUME = 0.5;
 
-const RECORDS_KEY = "kart-racer-records";
+// v2: the physics changed in this version, so earlier times are not comparable
+const RECORDS_KEY = "kart-racer-records-v2";
 
 // Best total and lap times per mode, kept in the browser between visits.
 // Storage can be unavailable (private browsing), so failures are ignored.

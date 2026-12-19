@@ -1,7 +1,8 @@
 // Time Trial ghost: the best lap, recorded as samples of the player's
 // position and replayed as a see-through kart. Kept in the browser.
 
-const GHOST_KEY = "kart-racer-ghost";
+// v2: recorded with the vehicle physics (earlier ghosts were faster)
+const GHOST_KEY = "kart-racer-ghost-v2";
 export const SAMPLE_INTERVAL = 100; // ms of lap time between samples
 
 export function loadGhost() {

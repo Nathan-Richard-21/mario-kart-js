@@ -34,6 +34,10 @@ export const useGameStore = create((set) => ({
   setOpponents: (opponents) => set({ opponents }),
   playerTracker: null,
   setPlayerTracker: (playerTracker) => set({ playerTracker }),
+  // The player's kart for collisions with the computer karts:
+  // { vehicle, position, impact } (impact: strongest hit since the last frame)
+  playerBody: null,
+  setPlayerBody: (playerBody) => set({ playerBody }),
   resetCount: 0,
   requestReset: () => set((state) => ({resetCount: state.resetCount + 1}))
 }));

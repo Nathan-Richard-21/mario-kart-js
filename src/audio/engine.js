@@ -22,7 +22,7 @@ export function resumeAudio() {
 // A low two-oscillator hum whose pitch follows the kart's speed.
 export function createEngineSound() {
   const ctx = getAudioContext();
-  if (!ctx) return { update() {}, dispose() {} };
+  if (!ctx) return { update() {}, impact() {}, dispose() {} };
 
   const output = ctx.createGain();
   output.gain.value = 0;
@@ -61,6 +61,10 @@ export function createEngineSound() {
       if (active && boosting && !wasBoosting) playBoost(ctx, volume);
       wasBoosting = boosting;
     },
+    // A crash: strength 0..1
+    impact(strength, volume) {
+      playImpact(ctx, strength, volume);
+    },
     dispose() {
       output.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
       setTimeout(() => {
@@ -96,4 +100,25 @@ function playBoost(ctx, volume) {
   gain.connect(ctx.destination);
   source.start(now);
   source.stop(now + 0.6);
+}
+
+// A short low thud of filtered noise; louder and deeper for harder hits.
+function playImpact(ctx, strength, volume) {
+  if (volume <= 0) return;
+  const length = Math.floor(ctx.sampleRate * 0.35);
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 2;
+
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  const filter = ctx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 300 + 900 * strength;
+  const gain = ctx.createGain();
+  gain.gain.value = volume * (0.15 + 0.45 * strength);
+  source.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+  source.start();
 }

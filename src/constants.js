@@ -1,9 +1,28 @@
 export const kartSettings = {
   speed: {
-    min: -10,
-    max: 30,
-    default: 0,
-    timeTrialSpeedFactor: 1.5, // Increase speed in time trial mode
+    max: 30, // top speed on the road, the same in both modes (see vehicle)
+  },
+  // The kart's vehicle model (src/physics/vehicle.js), shared by the player
+  // and the computer karts
+  vehicle: {
+    topSpeed: 30, // units/s at full throttle on the road
+    engineAccel: 14, // units/s² from standstill: half speed in ~1.2 s, 90% in ~3.2 s
+    rollingDecel: 3, // slowing down with no throttle
+    brakeDecel: 28,
+    reverseAccel: 8,
+    reverseSpeed: 8,
+    offRoadTopSpeed: 0.6, // top speed on dirt or grass, relative to the road
+    offRoadGrip: 0.75,
+    grip: 9, // how quickly sideways sliding dies away (1/s)
+    driftGrip: 2.5, // much less grip while drifting, so the kart slides
+    steerRate: 4, // the steering goes from straight to full lock in 0.25 s
+    minTurnRadius: 7, // tightest turn, at low speed
+    turnRadiusPerSpeed: 0.8, // turning radius grows with speed: 24 units at top speed
+    yawResponse: 8, // how quickly turning follows the steering
+    driftTurn: 0.8, // how hard a drift turns with no steering
+    driftSteer: 0.45, // how much steering tightens or widens a drift
+    boostTopSpeed: 1.3, // top speed while boosting, relative to normal
+    boostAccel: 16, // extra acceleration while boosting
   },
   ground: {
     heightOffset: 1.61, // the kart root sits this far above the ground (its height on the start line)
@@ -20,12 +39,13 @@ export const kartSettings = {
     bumperRadius: 1.3, // distance from the kart's centre to its front bumper
     halfWidth: 0.7, // corner rays are offset this far to each side
     maxWallNormalY: 0.6, // surfaces steeper than ~53° count as walls
-    impactSpeedLoss: 0.7, // share of speed lost hitting a wall head-on
-    scrubDamping: 3, // speed lost while scraping along a wall
-    contactGraceTime: 0.3, // seconds a wall contact lasts, so scraping counts as one impact
-  },
-  offRoad: {
-    speedFactor: 0.6, // top speed on dirt or grass, relative to the road
+    restitution: 0.3, // how much of the speed into a wall bounces back
+    scrapeFriction: 0.6, // speed lost along the wall, growing with how hard the hit was
+    spinPerImpact: 0.08, // spin from an off-centre hit (torque scale)
+    kartRadius: 1.2, // karts closer than twice this collide
+    kartRestitution: 0.5, // bounce between karts
+    kartFriction: 0.3, // how much rubbing sideways against another kart is resisted
+    shakeSpeed: 6, // impacts faster than this shake the camera and make a sound
   },
   timestep: {
     maxStep: 1 / 120, // physics runs in steps no longer than this (seconds)
@@ -33,18 +53,11 @@ export const kartSettings = {
   },
   race: {
     opponents: 7, // computer karts in regular mode (8 racers with the player)
-    kartRadius: 1.2, // karts closer than twice this bump each other
   },
   boostPad: {
     duration: 1.5, // seconds of turbo from driving over a boost pad
   },
-  steering: {
-    fullTurnSpeed: 12, // steering reaches full strength at this speed, so slowing down tightens turns
-    turnStrength: 1.4, // regular mode; 1 would match the old top-speed turn rate
-    timeTrialTurnStrength: 1.33, // keeps time trial's old top-speed turn rate
-  },
   feel: {
-    maxAcceleration: 35, // units/s², softens the launch (boosts are not limited)
     bodyLean: 0.6, // how far the body rolls out of a turn, at full steering and speed
     bodyPitch: 0.002, // radians of body pitch per unit/s² of acceleration
     maxBodyPitch: 0.08, // limit for the nose lifting or diving

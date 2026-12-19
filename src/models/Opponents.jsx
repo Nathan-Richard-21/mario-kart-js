@@ -45,23 +45,23 @@ export function Opponents() {
       }
     } else {
       atGrid.current = false;
-      const tracker = useGameStore.getState().playerTracker;
-      updateOpponents(
-        opponents,
-        Math.min(delta, kartSettings.timestep.maxFrameDelta),
-        tracker ? tracker.progress : 0,
-        game.totalLaps,
-        game.totalTime,
-        state.clock.elapsedTime
-      );
+      const { playerTracker, playerBody } = useGameStore.getState();
+      updateOpponents(opponents, Math.min(delta, kartSettings.timestep.maxFrameDelta), {
+        scene: state.scene,
+        player: playerBody,
+        playerProgress: playerTracker ? playerTracker.progress : 0,
+        totalLaps: game.totalLaps,
+        raceTime: game.totalTime,
+        time: state.clock.elapsedTime,
+      });
     }
 
     opponents.forEach((kart, i) => {
       const root = roots.current[i];
       if (!root) return;
-      root.position.set(kart.x, 0, kart.z);
-      root.rotation.y = kart.yaw;
-      const spin = kart.speed * 0.6 * delta;
+      root.position.set(kart.x, kart.y, kart.z);
+      root.rotation.y = kart.vehicle.heading;
+      const spin = kart.vehicle.forwardSpeed * 0.6 * delta;
       wheels.current[i].forEach((wheel) => (wheel.rotation.x += spin));
     });
   });
