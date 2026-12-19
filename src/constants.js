@@ -53,9 +53,6 @@ export const kartSettings = {
     maxStep: 1 / 120, // physics runs in steps no longer than this (seconds)
     maxFrameDelta: 0.25, // longer frames are capped (the game slows down only below 4 fps)
   },
-  race: {
-    opponents: 7, // computer karts in regular mode (8 racers with the player)
-  },
   boostPad: {
     duration: 1.5, // seconds of turbo from driving over a boost pad
   },

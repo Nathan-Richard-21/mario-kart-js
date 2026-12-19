@@ -21,6 +21,7 @@ import { createGhostRecorder, saveGhost } from "./race/ghost";
 import { FINISH_PROGRESS } from "./race/trackPath";
 import { useSettings } from "./settings";
 import { useQuality } from "./graphics";
+import { getKart, getKartTuning } from "./race/karts";
 import { createEngineSound } from "./audio/engine";
 
 export const PlayerController = () => {
@@ -53,7 +54,9 @@ export const PlayerController = () => {
   const [, get] = useKeyboardControls();
 
   const speedRef = useRef(0); // forward speed, read by the kart model and sounds
-  const vehicle = useRef(createVehicle());
+  // The kart chosen in the race setup: its stats tune the vehicle, its paint the model
+  const kartChoice = useRef(getKart(useSettings.getState().kart)).current;
+  const vehicle = useRef(createVehicle(0, getKartTuning(kartChoice)));
   const verticalVelocity = useRef(0);
   const surfaceName = useRef("ground");
   const moveDirection = useRef(new Vector3());
@@ -571,6 +574,7 @@ export const PlayerController = () => {
           )}
 
           <Kart
+            kart={kartChoice}
             speed={speedRef}
             driftDirection={driftDirection}
             driftPower={driftPower}

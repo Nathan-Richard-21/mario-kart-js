@@ -3,7 +3,6 @@ import { useGameManager } from "./gameManager";
 import { useGameStore } from "./store";
 import gsap from "gsap";
 import { useSettings } from "./settings";
-import { kartSettings } from "./constants";
 import { FpsMeter, GraphicsSettings, HardwareNotice } from "./GraphicsInfo";
 import "./GameUI.css";
 
@@ -41,7 +40,7 @@ const GameUI = () => {
   const requestReset = useGameStore((state) => state.requestReset);
 
   const modeRecords = records[isTimeTrial ? "trial" : "regular"] || {};
-  const racers = kartSettings.race.opponents + 1;
+  const racers = useGameStore((state) => state.opponents.length) + 1;
   const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
   const lapLabel = `${Math.min(Math.max(currentLap, 1), totalLaps)}/${totalLaps}`;
 

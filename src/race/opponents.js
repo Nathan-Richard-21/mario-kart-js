@@ -4,6 +4,7 @@ import { kartSettings } from "../constants";
 import { bounceOffWall, collideVehicles, createVehicle, resetVehicle, stepVehicle } from "../physics/vehicle";
 import { castDown, getGroundMeshes } from "../physics/ground";
 import { sweepForWall } from "../physics/collision";
+import { KARTS, getKartTuning } from "./karts";
 import { Vector3 } from "three";
 
 // Computer-driven karts. Each one drives the same vehicle model as the
@@ -15,9 +16,7 @@ import { Vector3 } from "three";
 const COUNT = trackPath.length;
 
 const settings = {
-  skills: [0.97, 0.95, 0.93, 0.92, 0.9, 0.88, 0.86], // share of top speed, per kart
   catchUpRange: 25, // path points (~100 units) before speeds are adjusted
-  catchUp: 0.06, // up to 6% faster / slower
   laneSwing: 1.2, // how far a kart drifts within its lane
   maxLane: 6, // lanes stay this close to the centre line
   passOffset: 3, // how far a kart moves over to pass
@@ -31,6 +30,18 @@ const settings = {
 const GRID = [
   [-5, -16], [5, -12], [-5, -8], [5, -4], [-5, 4], [5, 8], [-5, 12],
 ];
+
+// How the computer drivers race at each difficulty: the share of their top
+// speed they aim for (from the front of the grid to the back), and how much
+// faster they go when behind the player, or slower when ahead (catch-up)
+const DIFFICULTY = {
+  easy: { skill: [0.88, 0.78], catchUp: 0.04 },
+  normal: { skill: [0.97, 0.86], catchUp: 0.06 },
+  hard: { skill: [1, 0.94], catchUp: 0.08 },
+};
+
+// The computer drivers, in grid order
+export const RACER_NAMES = ["Nova", "Blaze", "Rook", "Pixel", "Viper", "Echo", "Dash"];
 
 // Highest speed at which the kart can take each point of the path: the
 // vehicle's turning radius grows with speed (radius = turnRadiusPerSpeed * v)
@@ -61,14 +72,19 @@ function samplePath(progress) {
   return { x: p[0] + dx * t, z: p[1] + dz * t, dx: dx / length, dz: dz / length };
 }
 
-export function createOpponents(count = GRID.length) {
+export function createOpponents(count = GRID.length, difficulty = "normal") {
+  const level = DIFFICULTY[difficulty] || DIFFICULTY.normal;
+  const [best, worst] = level.skill;
   return GRID.slice(0, count).map(([x, z], index) => ({
     index,
+    name: RACER_NAMES[index],
     startX: x,
     startZ: z,
-    skill: settings.skills[index % settings.skills.length],
+    skill: best + (worst - best) * (count > 1 ? index / (count - 1) : 0),
+    catchUp: level.catchUp,
     phase: index * 1.7,
-    vehicle: createVehicle(0),
+    // A mix of the karts the player can choose, each with its own stats
+    vehicle: createVehicle(0, getKartTuning(KARTS[(index + 1) % KARTS.length])),
     tracker: createProgressTracker(),
     progress: 0,
     lane: x,
@@ -127,14 +143,16 @@ function drive(kart, others, playerProgress, time, delta) {
   const wanted = Math.atan2(-(targetX - kart.x), -(targetZ - kart.z));
   const steer = Math.max(-1, Math.min(1, wrapAngle(wanted - v.heading) * 2.5));
 
-  // Speed: the slowest corner coming up, the kart's skill and a gentle catch-up
+  // Speed: the slowest corner coming up (for this kart's turning), the kart's
+  // skill and a gentle catch-up
+  const tuning = v.tuning;
   let limit = Infinity;
   const from = Math.floor(kart.progress);
-  for (let k = 0; k <= 6; k++) limit = Math.min(limit, cornerSpeeds[wrap(from + k)]);
+  for (let k = 0; k <= 6; k++) limit = Math.min(limit, cornerSpeeds[wrap(from + k)] / tuning.turnRadius);
   const gap = kart.progress - playerProgress;
-  const catchUp = Math.max(-1, Math.min(1, -gap / settings.catchUpRange)) * settings.catchUp;
+  const catchUp = Math.max(-1, Math.min(1, -gap / settings.catchUpRange)) * kart.catchUp;
   const cruise = kart.finished ? 0.5 : kart.skill * (1 + catchUp);
-  const target = Math.min(kartSettings.vehicle.topSpeed * cruise, limit);
+  const target = Math.min(kartSettings.vehicle.topSpeed * tuning.topSpeed * cruise, limit);
 
   return {
     throttle: speed < target ? 1 : 0,
@@ -218,9 +236,9 @@ export function updateOpponents(opponents, delta, context) {
   collideKarts(opponents, player);
 }
 
-// Every pair of karts closer than two kart radii is pushed apart and
-// exchanges momentum (see collideVehicles). Hits on the player are reported
-// through player.impact for the camera shake and sound.
+// Every pair of karts closer than two kart radii is pushed apart (the
+// lighter one further) and exchanges momentum (see collideVehicles). Hits on
+// the player are reported through player.impact for the camera shake and sound.
 function collideKarts(opponents, player) {
   const bodies = opponents.map((kart) => ({ kart, vehicle: kart.vehicle, pos: kart }));
   if (player) bodies.push({ vehicle: player.vehicle, pos: player.position, player });
@@ -236,11 +254,13 @@ function collideKarts(opponents, player) {
       if (distance >= minDistance || distance < 1e-4) continue;
       const nx = dx / distance;
       const nz = dz / distance;
-      const push = (minDistance - distance) / 2;
-      a.pos.x += nx * push;
-      a.pos.z += nz * push;
-      b.pos.x -= nx * push;
-      b.pos.z -= nz * push;
+      const inverseA = 1 / a.vehicle.tuning.mass;
+      const inverseB = 1 / b.vehicle.tuning.mass;
+      const push = (minDistance - distance) / (inverseA + inverseB);
+      a.pos.x += nx * push * inverseA;
+      a.pos.z += nz * push * inverseA;
+      b.pos.x -= nx * push * inverseB;
+      b.pos.z -= nz * push * inverseB;
       const impact = collideVehicles(a.vehicle, b.vehicle, nx, nz);
       const hit = a.player || b.player;
       if (hit) hit.impact = Math.max(hit.impact, impact);

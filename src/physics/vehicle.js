@@ -9,12 +9,16 @@
 // - steering follows a bicycle model: the turning radius grows with speed,
 //   so braking tightens a turn, and the yaw rate eases towards its target.
 // Collisions (walls, other karts) change the velocity and yaw rate directly.
+// Each kart's tuning (race/karts.js) scales the shared constants.
 
 import { kartSettings } from "../constants";
 
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 
-export function createVehicle(heading = 0) {
+// The standard kart: no changes to the constants, and a mass of 1
+export const STANDARD_TUNING = { topSpeed: 1, engine: 1, grip: 1, turnRadius: 1, mass: 1 };
+
+export function createVehicle(heading = 0, tuning = STANDARD_TUNING) {
   return {
     vx: 0,
     vz: 0,
@@ -23,6 +27,7 @@ export function createVehicle(heading = 0) {
     steer: 0, // smoothed steering, -1 (right) .. 1 (left)
     forwardSpeed: 0, // speed along the heading (negative when reversing)
     sideSpeed: 0, // sideways slide
+    tuning,
   };
 }
 
@@ -40,6 +45,7 @@ export function resetVehicle(vehicle, heading) {
 // surface: { offRoad bool }
 export function stepVehicle(vehicle, input, dt, surface) {
   const s = kartSettings.vehicle;
+  const t = vehicle.tuning;
 
   // Steering wheel moves at a limited rate
   const steerStep = s.steerRate * dt;
@@ -52,8 +58,8 @@ export function stepVehicle(vehicle, input, dt, surface) {
   let side = vehicle.vx * cos - vehicle.vz * sin;
 
   // Longitudinal: engine against drag, rolling resistance, brakes
-  const topSpeed = s.topSpeed * (surface.offRoad ? s.offRoadTopSpeed : 1) * (input.boost ? s.boostTopSpeed : 1);
-  const engine = s.engineAccel + (input.boost ? s.boostAccel : 0);
+  const topSpeed = s.topSpeed * t.topSpeed * (surface.offRoad ? s.offRoadTopSpeed : 1) * (input.boost ? s.boostTopSpeed : 1);
+  const engine = s.engineAccel * t.engine + (input.boost ? s.boostAccel : 0);
   let accel = input.throttle * engine;
   // Drag sized so that full throttle balances it exactly at top speed
   accel -= Math.sign(forward) * engine * (forward / topSpeed) ** 2;
@@ -71,7 +77,7 @@ export function stepVehicle(vehicle, input, dt, surface) {
   // Lateral: tyre grip removes sideways speed (less grip off the road and while drifting).
   // The tyres turn most of that momentum along the kart instead of scrubbing it
   // all off, so a long drift costs a little speed rather than a third of it.
-  const grip = (input.drift ? s.driftGrip : s.grip) * (surface.offRoad ? s.offRoadGrip : 1);
+  const grip = (input.drift ? s.driftGrip : s.grip) * t.grip * (surface.offRoad ? s.offRoadGrip : 1);
   const sideBefore = side;
   side *= Math.exp(-grip * dt);
   if (forward > 0) {
@@ -85,7 +91,7 @@ export function stepVehicle(vehicle, input, dt, surface) {
     // Drifting turns into the drift; steering tightens or widens it
     steering = input.drift * (s.driftTurn + s.driftSteer * vehicle.steer * input.drift);
   }
-  const radius = Math.max(s.minTurnRadius, s.turnRadiusPerSpeed * Math.abs(forward));
+  const radius = Math.max(s.minTurnRadius, s.turnRadiusPerSpeed * t.turnRadius * Math.abs(forward));
   const targetYawRate = (forward / radius) * steering;
   vehicle.yawRate += (targetYawRate - vehicle.yawRate) * (1 - Math.exp(-s.yawResponse * dt));
 
@@ -127,29 +133,31 @@ export function bounceOffWall(vehicle, nx, nz, side) {
   return impact;
 }
 
-// Collision between two karts of equal mass. (nx, nz) is the unit vector
-// from b's centre to a's. Returns the impact speed.
+// Collision between two karts. (nx, nz) is the unit vector from b's centre
+// to a's. The lighter kart takes more of the hit. Returns the impact speed.
 export function collideVehicles(a, b, nx, nz) {
   const c = kartSettings.collision;
   const closing = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
   if (closing >= 0) return 0;
-  // Momentum exchange along the contact normal (each kart takes half)
-  const impulse = (-(1 + c.kartRestitution) * closing) / 2;
-  a.vx += impulse * nx;
-  a.vz += impulse * nz;
-  b.vx -= impulse * nx;
-  b.vz -= impulse * nz;
+  const inverseA = 1 / a.tuning.mass;
+  const inverseB = 1 / b.tuning.mass;
+  // Momentum exchange along the contact normal (equal masses: each takes half)
+  const impulse = (-(1 + c.kartRestitution) * closing) / (inverseA + inverseB);
+  a.vx += impulse * inverseA * nx;
+  a.vz += impulse * inverseA * nz;
+  b.vx -= impulse * inverseB * nx;
+  b.vz -= impulse * inverseB * nz;
   // Rubbing sideways: friction at the contact slows the slide and spins both karts
   const tx = -nz;
   const tz = nx;
   const sliding = (a.vx - b.vx) * tx + (a.vz - b.vz) * tz;
-  const friction = -sliding * c.kartFriction;
-  a.vx += (friction / 2) * tx;
-  a.vz += (friction / 2) * tz;
-  b.vx -= (friction / 2) * tx;
-  b.vz -= (friction / 2) * tz;
-  const spin = friction * c.kartRadius * c.spinPerImpact;
-  a.yawRate += spin;
-  b.yawRate += spin;
+  const friction = (-sliding * c.kartFriction) / (inverseA + inverseB);
+  a.vx += friction * inverseA * tx;
+  a.vz += friction * inverseA * tz;
+  b.vx -= friction * inverseB * tx;
+  b.vz -= friction * inverseB * tz;
+  const spin = 2 * friction * c.kartRadius * c.spinPerImpact;
+  a.yawRate += spin * inverseA;
+  b.yawRate += spin * inverseB;
   return -closing;
 }

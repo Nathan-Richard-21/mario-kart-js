@@ -1,0 +1,194 @@
+.race-setup {
+  margin: 1.5rem 0 0.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  text-align: left;
+}
+
+.race-setup h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+  color: var(--accent-color);
+}
+
+.kart-select {
+  display: grid;
+  grid-template-columns: minmax(150px, 210px) 1fr;
+  gap: 1rem;
+  align-items: center;
+}
+
+.kart-preview {
+  height: 170px;
+  border-radius: var(--border-radius-md, 10px);
+  background: radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--kart-color) 45%, transparent), transparent 70%),
+    rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+}
+
+.kart-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.kart-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: 50px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: transparent;
+  color: white;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-fast, 0.2s);
+}
+
+.kart-choice.active {
+  border-color: var(--accent-color);
+  background: rgba(253, 233, 2, 0.12);
+}
+
+.kart-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+
+.kart-description {
+  margin: 0.6rem 0;
+  min-height: 2.4em;
+  font-size: 0.9rem;
+  color: var(--text-muted, rgba(255, 255, 255, 0.7));
+}
+
+.kart-stats {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.kart-stat {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  align-items: center;
+  font-size: 0.85rem;
+}
+
+.stat-bar {
+  display: flex;
+  gap: 4px;
+}
+
+.stat-bar i {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.stat-bar i.on {
+  background: linear-gradient(90deg, #ffd23f, #ff9900);
+}
+
+.race-options {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+
+.race-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.race-option-buttons {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.race-option-buttons button {
+  min-width: 3.2rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: 50px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: transparent;
+  color: white;
+  cursor: pointer;
+}
+
+.race-option-buttons button.active {
+  background: var(--secondary-color);
+  border-color: var(--secondary-color);
+}
+
+.race-setup-note {
+  margin: 0.9rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted, rgba(255, 255, 255, 0.6));
+}
+
+@media (max-width: 560px) {
+  .kart-select {
+    grid-template-columns: 1fr;
+  }
+
+  .kart-preview {
+    height: 140px;
+  }
+}
+
+/* In the pre-race modal: the controls on the left, the setup on the right,
+   the start buttons below both (stacked on narrow screens) */
+.controls-content.with-setup {
+  max-width: 980px;
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  grid-template-areas:
+    "title setup"
+    "keys setup"
+    "info setup"
+    "start start";
+  column-gap: 2rem;
+  align-content: start;
+}
+
+.with-setup > h2 {
+  grid-area: title;
+}
+
+.with-setup > .controls-grid {
+  grid-area: keys;
+}
+
+.with-setup > .control-info {
+  grid-area: info;
+}
+
+.with-setup > .race-setup {
+  grid-area: setup;
+  margin: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.with-setup > .control-buttons,
+.with-setup > .start-countdown {
+  grid-area: start;
+}
+
+@media (max-width: 820px) {
+  .controls-content.with-setup {
+    display: block;
+  }
+
+  .with-setup > .race-setup {
+    margin: 1.5rem 0 0.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+  }
+}

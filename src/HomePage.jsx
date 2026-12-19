@@ -6,6 +6,7 @@ import { TextPlugin } from 'gsap/TextPlugin';
 import './HomePage.css';
 import Controls from './Controls';
 import WebEvolution from './WebEvolution';
+import RaceSetup from './RaceSetup';
 
 // Register GSAP plugins
 gsap.registerPlugin(ScrollTrigger, ScrollToPlugin, TextPlugin);
@@ -261,7 +262,7 @@ const HomePage = ({ onStartGame, onTimeTrial }) => {
 
       {showControls && (
         <div className="controls-modal">
-          <div className="controls-content">
+          <div className="controls-content with-setup">
             <h2>Game Controls</h2>
             <div className="controls-grid">
               <div className="control-item">
@@ -286,6 +287,8 @@ const HomePage = ({ onStartGame, onTimeTrial }) => {
               </div>
             </div>
             <p className="control-info">On mobile, use the on-screen controls to play!</p>
+
+            <RaceSetup />
             
             {countdown !== null ? (
               <div className="start-countdown">

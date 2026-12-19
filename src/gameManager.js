@@ -91,6 +91,7 @@ export const useGameManager = create((set, get) => ({
     set({
       isPlaying: true,
       isTimeTrial, 
+      totalLaps: useSettings.getState().laps,
       gameStarted: false,
       gameOver: false,
       showHomepage: false,

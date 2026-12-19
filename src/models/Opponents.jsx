@@ -7,6 +7,8 @@ import { useGameStore } from "../store";
 import { createOpponents, resetOpponents, updateOpponents } from "../race/opponents";
 import { Driver } from "./Driver";
 import { getFrameDelta } from "../physics/frameClock";
+import { useSettings } from "../settings";
+import { createPaint } from "./paint";
 
 const COLORS = ["#ff6b6b", "#5ab0ff", "#7dff6a", "#ffd23f", "#c77dff", "#ff9f43", "#3fffd2"];
 
@@ -14,19 +16,18 @@ const COLORS = ["#ff6b6b", "#5ab0ff", "#7dff6a", "#ffd23f", "#c77dff", "#ff9f43"
 // kart, placed each frame from the opponents' race state.
 export function Opponents() {
   const { materials } = useGLTF("/models/kart.glb");
-  const opponents = useMemo(() => createOpponents(kartSettings.race.opponents), []);
+  // As many as chosen in the race setup, driving at the chosen difficulty
+  const opponents = useMemo(() => {
+    const { opponents: count, difficulty } = useSettings.getState();
+    return createOpponents(count, difficulty);
+  }, []);
   const roots = useRef([]);
   const wheels = useRef(opponents.map(() => []));
   const atGrid = useRef(false);
   const setOpponents = useGameStore((state) => state.setOpponents);
 
   const bodyMaterials = useMemo(
-    () =>
-      COLORS.map((color) => {
-        const material = materials.m_Body.clone();
-        material.color.set(color);
-        return material;
-      }),
+    () => COLORS.map((color) => createPaint(materials.m_Body, color)),
     [materials]
   );
 
