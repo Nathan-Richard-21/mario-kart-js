@@ -5,6 +5,7 @@ import gsap from "gsap";
 import { useSettings } from "./settings";
 import { FpsMeter, GraphicsSettings, HardwareNotice } from "./GraphicsInfo";
 import { RaceResults } from "./RaceResults";
+import { Minimap, Speedometer } from "./RaceHud";
 import "./GameUI.css";
 
 const GameUI = () => {
@@ -138,7 +139,7 @@ const GameUI = () => {
           <div className="game-info">
             <div className="position">
               <span className="position-label">Position</span>
-              <span className="position-value">{ordinal(racePosition)}</span>
+              <span className="position-value" key={racePosition}>{ordinal(racePosition)}</span>
             </div>
             <div className="lap-info">
               <span>LAP</span>
@@ -163,6 +164,13 @@ const GameUI = () => {
 
       {gameStarted && !gameOver && callout && (
         <div className="callout" key={callout.id}>{callout.text}</div>
+      )}
+
+      {gameStarted && !gameOver && (
+        <>
+          <Speedometer />
+          <Minimap />
+        </>
       )}
 
       {gameStarted && !gameOver && <FpsMeter />}

@@ -5,6 +5,7 @@
   right: 0;
   display: flex;
   justify-content: space-between;
+  align-items: flex-start; /* buttons keep their height; the minimap sits below them */
   padding: 0 20px;
   z-index: 100;
   pointer-events: none;
@@ -565,4 +566,142 @@
 
 .lap-list span {
   font-family: inherit;
+}
+
+/* The place pops when it changes */
+.position-value {
+  display: inline-block;
+  animation: placePop 0.45s ease-out;
+}
+
+@keyframes placePop {
+  0% { transform: scale(1.6); }
+  100% { transform: scale(1); }
+}
+
+/* Speedometer: bottom right (bottom centre on touch screens, where the
+   on-screen controls take the corners) */
+.speedometer {
+  position: fixed;
+  right: 24px;
+  bottom: 20px;
+  z-index: 110;
+  width: 150px;
+  padding: 8px 14px 10px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.55);
+  color: white;
+  pointer-events: none;
+}
+
+.speed-readout {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.speed-value {
+  font-family: "Orbitron", sans-serif;
+  font-size: 2.2rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.speed-unit {
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
+.speed-bar {
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+
+.speed-bar div {
+  height: 100%;
+  background: linear-gradient(90deg, #3fd0ff, #FDE902);
+  transform-origin: left;
+}
+
+.speedometer.boosting .speed-bar div {
+  background: linear-gradient(90deg, #ff9900, #ff3d3d);
+}
+
+.speedometer.boosting .speed-value {
+  color: #ffb340;
+}
+
+/* Minimap: right side, under the buttons */
+.minimap {
+  position: fixed;
+  top: 70px;
+  right: 20px;
+  z-index: 105;
+  width: 150px;
+  height: 150px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.minimap-track-edge {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.55);
+  stroke-width: 9;
+  stroke-linejoin: round;
+}
+
+.minimap-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 5;
+  stroke-linejoin: round;
+}
+
+.minimap-start {
+  fill: white;
+  stroke: #E60012;
+  stroke-width: 2;
+}
+
+.minimap-pad {
+  fill: #ff9900;
+}
+
+.minimap-kart {
+  stroke: rgba(0, 0, 0, 0.6);
+  stroke-width: 1;
+}
+
+.minimap-player {
+  stroke: white;
+  stroke-width: 2;
+}
+
+@media (pointer: coarse) {
+  .speedometer {
+    right: 50%;
+    transform: translateX(50%);
+    bottom: 12px;
+    width: 120px;
+    padding: 6px 10px 8px;
+  }
+
+  .speed-value {
+    font-size: 1.6rem;
+  }
+}
+
+/* Small screens: smaller, still clear of the on-screen controls at the bottom */
+@media (max-width: 768px), (max-height: 500px) {
+  .minimap {
+    top: 64px;
+    right: 10px;
+    width: 96px;
+    height: 96px;
+  }
 }
