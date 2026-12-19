@@ -68,9 +68,16 @@ export function stepVehicle(vehicle, input, dt, surface) {
   // Resistance stops the kart; it does not push it backwards
   if (!input.brake && input.throttle === 0 && Math.sign(forward) !== Math.sign(before)) forward = 0;
 
-  // Lateral: tyre grip removes sideways speed (less grip off the road and while drifting)
+  // Lateral: tyre grip removes sideways speed (less grip off the road and while drifting).
+  // The tyres turn most of that momentum along the kart instead of scrubbing it
+  // all off, so a long drift costs a little speed rather than a third of it.
   const grip = (input.drift ? s.driftGrip : s.grip) * (surface.offRoad ? s.offRoadGrip : 1);
+  const sideBefore = side;
   side *= Math.exp(-grip * dt);
+  if (forward > 0) {
+    const redirect = input.drift ? s.driftRedirect : s.gripRedirect;
+    forward = Math.sqrt(forward * forward + redirect * (sideBefore * sideBefore - side * side));
+  }
 
   // Yaw: bicycle model, radius grows with speed (tight when slow)
   let steering = vehicle.steer;

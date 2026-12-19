@@ -15,6 +15,8 @@ export const kartSettings = {
     offRoadGrip: 0.75,
     grip: 9, // how quickly sideways sliding dies away (1/s)
     driftGrip: 2.5, // much less grip while drifting, so the kart slides
+    gripRedirect: 0.5, // share of the sideways speed the tyres turn into forward speed
+    driftRedirect: 0.85, // the same while drifting: a long drift keeps ~90% of its speed
     steerRate: 4, // the steering goes from straight to full lock in 0.25 s
     minTurnRadius: 7, // tightest turn, at low speed
     turnRadiusPerSpeed: 0.8, // turning radius grows with speed: 24 units at top speed
