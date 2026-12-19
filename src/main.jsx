@@ -1,6 +1,7 @@
 import { useEffect, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import { getAudioContext } from './audio/engine'
 import { MobileControls } from './mobile/MobileControls.jsx'
 import { LoadingScreen } from './LoadingScreen.jsx'
 import HomePage from './HomePage.jsx'
@@ -31,10 +32,10 @@ const Root = () => {
     // Create a function to initialize audio
     const initAudio = () => {
       try {
-        // Create audio context to unlock audio on iOS/Safari
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
-        if (AudioContext) {
-          const audioCtx = new AudioContext();
+        // Unlock the shared audio context on iOS/Safari (one context for the
+        // whole visit: a new one per race piled up and browsers limit them)
+        const audioCtx = getAudioContext();
+        if (audioCtx) {
           // Create and play a silent buffer to unlock audio
           const buffer = audioCtx.createBuffer(1, 1, 22050);
           const source = audioCtx.createBufferSource();

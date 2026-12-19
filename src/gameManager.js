@@ -85,19 +85,6 @@ export const useGameManager = create((set, get) => ({
     gameOverSound.preload = 'auto';
     gameOverSound.load();
     
-    // Setup audio context to ensure audio can play (fixes iOS/Safari issues)
-    try {
-      const AudioContext = window.AudioContext || window.webkitAudioContext;
-      const audioContext = new AudioContext();
-      
-      // Resume audio context on user interaction (required by some browsers)
-      if (audioContext.state === 'suspended') {
-        audioContext.resume();
-      }
-    } catch {
-      console.warn('Web Audio API not supported in this browser');
-    }
-    
     // Apply performance optimizations for time trial mode
     
     set({
