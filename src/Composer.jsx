@@ -15,6 +15,8 @@ export const Composer = () => {
 
   return (
     <EffectComposer disableNormalPass multisampling={false}>
+      {/* Ambient occlusion: contact shadows where surfaces meet (high quality only) */}
+      {quality === "high" && <N8AO halfRes aoRadius={2.5} distanceFalloff={1} intensity={2.2} quality="performance" />}
       <ColorGrading/>
 
       {quality === "high" && <Bloom luminanceThreshold={1.} intensity={0.5} mipmapBlur />}

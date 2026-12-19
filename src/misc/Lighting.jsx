@@ -18,13 +18,15 @@ export const Lighting = () => {
         if (!playerPosition && !directionalLight.current) return;
     
         if(playerPosition){
-        directionalLight.current.position.x = playerPosition.x + 2;
+        // Same sun direction as before (2, 5, 2), placed further out so the
+        // wider shadow area (24 x 24 units) covers nearby karts too
+        directionalLight.current.position.x = playerPosition.x + 6;
         directionalLight.current.target.position.x = playerPosition.x;
     
-        directionalLight.current.position.y = playerPosition.y + 5;
+        directionalLight.current.position.y = playerPosition.y + 15;
         directionalLight.current.target.position.y = playerPosition.y;
     
-        directionalLight.current.position.z = playerPosition.z + 2 ;
+        directionalLight.current.position.z = playerPosition.z + 6 ;
         directionalLight.current.target.position.z = playerPosition.z;
     
         directionalLight.current.target.updateMatrixWorld();
@@ -40,6 +42,7 @@ export const Lighting = () => {
             intensity={3}
             color={"#FFffff"}
             shadow-bias={-0.0001}
+            shadow-normalBias={0.02}
             shadow-mapSize={[2048, 2048]}
             // layers={1}
             
@@ -47,11 +50,11 @@ export const Lighting = () => {
             <orthographicCamera
               attach="shadow-camera"
               near={1}
-              far={20}
-              top={5}
-              left={-5}
-              right={5}
-              bottom={-5}
+              far={40}
+              top={12}
+              left={-12}
+              right={12}
+              bottom={-12}
             >
               {/* <Helper type={CameraHelper} /> */}
             </orthographicCamera>
@@ -63,6 +66,10 @@ export const Lighting = () => {
 
           /> */}
             
+          {/* Soft fill from the sky above and the grass below */}
+          <hemisphereLight args={["#d6f1ff", "#5d8a3a", 0.35]} />
+          {/* Depth: distant hills fade towards the sky's horizon colour */}
+          <fog attach="fog" args={["#9bdbd9", 180, 1300]} />
           <EnvironmentSphere />
     </>
   );
