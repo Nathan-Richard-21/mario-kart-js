@@ -54,6 +54,7 @@ export const useGameManager = create((set, get) => ({
 
   // Race state
   raceNotice: null, // "wrongWay" | "offCourse" | null
+  callout: null, // a short message that pops up, e.g. "GREAT START": { text, id }
   racePosition: 1, // the player's place among all racers
   ghost: loadGhost(), // Time Trial: the best lap, replayed as a ghost
   records: loadRecords(), // { regular: { total, lap }, trial: { total, lap } }
@@ -107,6 +108,7 @@ export const useGameManager = create((set, get) => ({
       lapTimes: [],
       bestLapTime: null,
       raceNotice: null,
+      callout: null,
       racePosition: 1,
       newRecord: { total: false, lap: false },
       // Add specific time trial performance settings
@@ -235,6 +237,7 @@ export const useGameManager = create((set, get) => ({
       lapTimes: [],
       bestLapTime: null,
       raceNotice: null,
+      callout: null,
       racePosition: 1,
       newRecord: { total: false, lap: false },
     });
@@ -268,6 +271,8 @@ export const useGameManager = create((set, get) => ({
   setRaceNotice: (raceNotice) => {
     if (get().raceNotice !== raceNotice) set({ raceNotice });
   },
+
+  showCallout: (text) => set((state) => ({ callout: { text, id: (state.callout?.id ?? 0) + 1 } })),
 
   returnToHomepage: () => {
     const { backgroundMusic, gameStartSound, gameOverSound } = get();

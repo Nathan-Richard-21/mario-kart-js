@@ -286,7 +286,11 @@ const HomePage = ({ onStartGame, onTimeTrial }) => {
                 <span>Reset Position</span>
               </div>
             </div>
-            <p className="control-info">On mobile, use the on-screen controls to play!</p>
+            <p className="control-info">
+              On mobile, use the on-screen controls to play!<br />
+              Tips: accelerate as GO! appears for a start boost, drive over the orange
+              pads, and follow close behind a kart to catch its slipstream.
+            </p>
 
             <RaceSetup />
             

@@ -5,6 +5,7 @@ import { bounceOffWall, collideVehicles, createVehicle, resetVehicle, stepVehicl
 import { castDown, getGroundMeshes } from "../physics/ground";
 import { sweepForWall } from "../physics/collision";
 import { KARTS, getKartTuning } from "./karts";
+import { isInSlipstream, isOnBoostPad } from "./boosts";
 import { Vector3 } from "three";
 
 // Computer-driven karts. Each one drives the same vehicle model as the
@@ -33,11 +34,12 @@ const GRID = [
 
 // How the computer drivers race at each difficulty: the share of their top
 // speed they aim for (from the front of the grid to the back), and how much
-// faster they go when behind the player, or slower when ahead (catch-up)
+// faster they go when behind the player, or slower when ahead (catch-up), and
+// how often they get the start boost
 const DIFFICULTY = {
-  easy: { skill: [0.88, 0.78], catchUp: 0.04 },
-  normal: { skill: [0.97, 0.86], catchUp: 0.06 },
-  hard: { skill: [1, 0.94], catchUp: 0.08 },
+  easy: { skill: [0.88, 0.78], catchUp: 0.04, startChance: 0.25 },
+  normal: { skill: [0.97, 0.86], catchUp: 0.06, startChance: 0.45 },
+  hard: { skill: [1, 0.94], catchUp: 0.08, startChance: 0.7 },
 };
 
 // The computer drivers, in grid order
@@ -82,6 +84,7 @@ export function createOpponents(count = GRID.length, difficulty = "normal") {
     startZ: z,
     skill: best + (worst - best) * (count > 1 ? index / (count - 1) : 0),
     catchUp: level.catchUp,
+    startChance: level.startChance,
     phase: index * 1.7,
     // A mix of the karts the player can choose, each with its own stats
     vehicle: createVehicle(0, getKartTuning(KARTS[(index + 1) % KARTS.length])),
@@ -93,6 +96,8 @@ export function createOpponents(count = GRID.length, difficulty = "normal") {
     y: 0,
     z,
     stuckTime: 0,
+    turbo: 0, // seconds of boost left (pads, start boost, slipstream)
+    slipstreamCharge: 0,
     finished: false,
     finishTime: null,
   }));
@@ -109,8 +114,18 @@ export function resetOpponents(opponents) {
     kart.y = 0;
     kart.z = kart.startZ;
     kart.stuckTime = 0;
+    kart.turbo = 0;
+    kart.slipstreamCharge = 0;
     kart.finished = false;
     kart.finishTime = null;
+  }
+}
+
+// The start of the race: like the player, a computer driver can get away
+// with the start boost
+export function launchOpponents(opponents) {
+  for (const kart of opponents) {
+    if (Math.random() < kart.startChance) kart.turbo = kartSettings.startBoost.duration;
   }
 }
 
@@ -152,14 +167,16 @@ function drive(kart, others, playerProgress, time, delta) {
   const gap = kart.progress - playerProgress;
   const catchUp = Math.max(-1, Math.min(1, -gap / settings.catchUpRange)) * kart.catchUp;
   const cruise = kart.finished ? 0.5 : kart.skill * (1 + catchUp);
-  const target = Math.min(kartSettings.vehicle.topSpeed * tuning.topSpeed * cruise, limit);
+  const boost = kart.turbo > 0;
+  const boosted = boost ? kartSettings.vehicle.boostTopSpeed : 1;
+  const target = Math.min(kartSettings.vehicle.topSpeed * tuning.topSpeed * cruise * boosted, limit);
 
   return {
     throttle: speed < target ? 1 : 0,
     brake: speed > target + 3,
     steer,
     drift: 0,
-    boost: false,
+    boost,
   };
 }
 
@@ -180,6 +197,23 @@ function move(kart, meshes, dt) {
   if (wall) bounceOffWall(v, wall.normal.x, wall.normal.z, wall.side);
 }
 
+// Boost pads and the slipstream, as for the player
+function updateBoosts(kart, others, delta) {
+  if (kart.surface.includes("speed") || isOnBoostPad(kart.x, kart.z)) {
+    kart.turbo = Math.max(kart.turbo, kartSettings.boostPad.duration);
+  }
+  const slipstream = kartSettings.slipstream;
+  const drafting =
+    kart.vehicle.forwardSpeed > slipstream.minSpeed &&
+    isInSlipstream(kart.x, kart.z, kart.vehicle.heading, others, slipstream);
+  kart.slipstreamCharge = drafting ? kart.slipstreamCharge + delta : Math.max(0, kart.slipstreamCharge - 2 * delta);
+  if (kart.slipstreamCharge >= slipstream.chargeTime) {
+    kart.slipstreamCharge = 0;
+    kart.turbo = Math.max(kart.turbo, slipstream.duration);
+  }
+  kart.turbo = Math.max(0, kart.turbo - delta);
+}
+
 // Puts a stuck kart back on its lane of the track, facing the right way
 function respawn(kart) {
   const pose = getPathPose(kart.tracker.index);
@@ -197,12 +231,13 @@ export function updateOpponents(opponents, delta, context) {
   const steps = Math.max(1, Math.ceil(delta / settings.maxStep));
   const dt = delta / steps;
 
-  // The player as a kart to pass: progress and lane (sideways offset from the path)
+  // The player as a kart to pass and to slipstream: progress and lane
+  // (sideways offset from the path), position and vehicle
   const others = [...opponents];
   if (player) {
     const here = samplePath(playerProgress);
     const lane = -(player.position.x - here.x) * here.dz + (player.position.z - here.z) * here.dx;
-    others.push({ progress: playerProgress, lane });
+    others.push({ progress: playerProgress, lane, x: player.position.x, z: player.position.z, vehicle: player.vehicle });
   }
 
   for (const kart of opponents) {
@@ -223,6 +258,7 @@ export function updateOpponents(opponents, delta, context) {
     }
 
     kart.progress = kart.tracker.update(kart.x, kart.z).progress;
+    updateBoosts(kart, others, delta);
 
     kart.stuckTime = Math.abs(kart.vehicle.forwardSpeed) < 2 ? kart.stuckTime + delta : 0;
     if (kart.stuckTime > settings.stuckTime || kart.tracker.distanceFromPath > 45) respawn(kart);

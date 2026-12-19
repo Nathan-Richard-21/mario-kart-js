@@ -22,6 +22,7 @@ import { FINISH_PROGRESS } from "./race/trackPath";
 import { useSettings } from "./settings";
 import { useQuality } from "./graphics";
 import { getKart, getKartTuning } from "./race/karts";
+import { isInSlipstream, isOnBoostPad } from "./race/boosts";
 import { createEngineSound } from "./audio/engine";
 
 export const PlayerController = () => {
@@ -76,6 +77,10 @@ export const PlayerController = () => {
   const engineSound = useRef(null);
   const ghostRecorder = useRef(createGhostRecorder());
   const ghostLapValid = useRef(false); // a lap with a reset is not kept as a ghost
+  const startPress = useRef(null); // the countdown number showing when the throttle went down
+  const raceStarted = useRef(false);
+  const stallTime = useRef(0); // wheelspin after accelerating too early at the start
+  const slipstreamCharge = useRef(0); // seconds spent in another kart's slipstream
 
   useEffect(() => {
     engineSound.current = createEngineSound();
@@ -188,8 +193,8 @@ export const PlayerController = () => {
     moveWithCollisions(player, kartVehicle.vx * delta, kartVehicle.vz * delta, scene);
     followGround(player, scene, delta);
 
-    // Boost pads ("ground speed" in the track) give a short turbo
-    if (surfaceName.current.includes("speed")) {
+    // Boost pads (the track's "ground speed" pad and the added ones) give a short turbo
+    if (surfaceName.current.includes("speed") || isOnBoostPad(player.position.x, player.position.z)) {
       turbo.current = Math.max(turbo.current, kartSettings.boostPad.duration);
     }
     // Drifts need speed; they charge a boost while they last
@@ -252,6 +257,8 @@ export const PlayerController = () => {
     speedRef.current = 0;
     resetVehicle(vehicle.current, pose.yaw);
     turbo.current = 0;
+    stallTime.current = 0;
+    slipstreamCharge.current = 0;
     driftDirection.current = driftDirections.none;
     driftPower.current = 0;
 
@@ -361,6 +368,43 @@ export const PlayerController = () => {
     if (game.ghost && game.ghost.lapTime <= lap.lapTime) return;
     saveGhost(lap);
     game.setGhost(lap);
+  }
+
+  // Start boost: accelerating as "GO!" shows gives a turbo when the race
+  // starts; accelerating before that spins the wheels for a moment.
+  function updateStart(game, throttleHeld) {
+    if (game.countdownRunning && !game.gameStarted) {
+      if (!throttleHeld) startPress.current = null;
+      else if (startPress.current === null) startPress.current = game.countdown;
+      raceStarted.current = false;
+      return;
+    }
+    if (!game.gameStarted || raceStarted.current) return;
+    raceStarted.current = true;
+    if (throttleHeld && startPress.current === 0) {
+      turbo.current = Math.max(turbo.current, kartSettings.startBoost.duration);
+      game.showCallout("GREAT START");
+    } else if (throttleHeld && startPress.current > 0) {
+      stallTime.current = kartSettings.startBoost.stall;
+      game.showCallout("TOO EARLY");
+    }
+    startPress.current = null;
+  }
+
+  // Slipstream: driving close behind another kart builds up a boost
+  function updateSlipstream(player, game, delta) {
+    const settings = kartSettings.slipstream;
+    const drafting =
+      speedRef.current > settings.minSpeed &&
+      isInSlipstream(player.position.x, player.position.z, vehicle.current.heading, useGameStore.getState().opponents, settings);
+    slipstreamCharge.current = drafting
+      ? slipstreamCharge.current + delta
+      : Math.max(0, slipstreamCharge.current - 2 * delta);
+    if (slipstreamCharge.current >= settings.chargeTime) {
+      slipstreamCharge.current = 0;
+      turbo.current = Math.max(turbo.current, settings.duration);
+      game.showCallout("SLIPSTREAM");
+    }
   }
 
   // Laps, finish and warnings, from the kart's progress along the track path.
@@ -498,7 +542,13 @@ export const PlayerController = () => {
     }
     const game = useGameManager.getState();
     const canDrive = game.gameStarted && !game.gameOver;
+    // Touch auto-acceleration does not count for the start boost (nor against it)
+    updateStart(game, forward || (gamepadRef.current ? gamepadRef.current.buttons[0].pressed : false));
     const input = readInput(forward, backward, left, right, joystick, joystickBrake, canDrive);
+    if (stallTime.current > 0) {
+      stallTime.current -= frameDelta;
+      input.throttle = 0;
+    }
 
     for (let i = 0; i < count; i++) {
       driveStep(player, state.scene, input, step);
@@ -511,6 +561,7 @@ export const PlayerController = () => {
     }
     updateKartAndCamera(camera, kart, frameDelta);
     updateRace(player, frameDelta);
+    if (canDrive) updateSlipstream(player, game, frameDelta);
 
     setSpeed(speedRef.current);
     // Boost effects follow the turbo itself. Comparing maxSpeed against the base

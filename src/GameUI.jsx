@@ -17,6 +17,7 @@ const GameUI = () => {
   const totalLaps = useGameManager((state) => state.totalLaps);
   const lapTimes = useGameManager((state) => state.lapTimes);
   const raceNotice = useGameManager((state) => state.raceNotice);
+  const callout = useGameManager((state) => state.callout);
   const racePosition = useGameManager((state) => state.racePosition);
   const records = useGameManager((state) => state.records);
   const newRecord = useGameManager((state) => state.newRecord);
@@ -162,6 +163,10 @@ const GameUI = () => {
 
       {gameStarted && !gameOver && currentLap === totalLaps && !raceNotice && (
         <div className="race-notice final-lap" key="final-lap">FINAL LAP</div>
+      )}
+
+      {gameStarted && !gameOver && callout && (
+        <div className="callout" key={callout.id}>{callout.text}</div>
       )}
 
       {gameStarted && !gameOver && <FpsMeter />}

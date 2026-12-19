@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { kartSettings } from "../constants";
 import { useGameManager } from "../gameManager";
 import { useGameStore } from "../store";
-import { createOpponents, resetOpponents, updateOpponents } from "../race/opponents";
+import { createOpponents, launchOpponents, resetOpponents, updateOpponents } from "../race/opponents";
 import { Driver } from "./Driver";
 import { getFrameDelta } from "../physics/frameClock";
 import { useSettings } from "../settings";
@@ -49,6 +49,7 @@ export function Opponents() {
         atGrid.current = true;
       }
     } else {
+      if (atGrid.current) launchOpponents(opponents);
       atGrid.current = false;
       const { playerTracker, playerBody } = useGameStore.getState();
       updateOpponents(opponents, Math.min(delta, kartSettings.timestep.maxFrameDelta), {

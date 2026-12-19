@@ -56,6 +56,18 @@ export const kartSettings = {
   boostPad: {
     duration: 1.5, // seconds of turbo from driving over a boost pad
   },
+  startBoost: {
+    duration: 1.2, // turbo for accelerating as "GO!" shows (race/boosts.js)
+    stall: 0.6, // seconds of wheelspin for accelerating before it
+  },
+  slipstream: {
+    minDistance: 2.5, // a kart this far ahead and further...
+    range: 14, // ...but not further than this gives a slipstream
+    width: 2.2, // how far off its line (each side) still counts
+    minSpeed: 18, // no slipstream below this speed
+    chargeTime: 1.2, // seconds in a slipstream before it gives a boost
+    duration: 0.9, // seconds of turbo it gives
+  },
   feel: {
     bodyLean: 0.6, // how far the body rolls out of a turn, at full steering and speed
     bodyPitch: 0.002, // radians of body pitch per unit/s² of acceleration

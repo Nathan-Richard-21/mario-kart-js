@@ -4,6 +4,7 @@ import Flames from "./particles/drift/flames/Flames";
 import {Track} from './models/Mario-circuit-test';
 import { Opponents } from "./models/Opponents";
 import { Ghost } from "./models/Ghost";
+import { BoostPads } from "./models/BoostPads";
 import { useGameManager } from "./gameManager";
 export const TrackScene = () => {
   // Computer opponents in regular mode; time trial is a solo race
@@ -12,6 +13,7 @@ export const TrackScene = () => {
     <>
       <PlayerController />
       <Track />
+      <BoostPads />
       {!isTimeTrial && <Opponents />}
       {isTimeTrial && <Ghost />}
 
