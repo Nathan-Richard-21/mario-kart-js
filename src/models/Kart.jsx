@@ -18,6 +18,7 @@ import { Skate } from "../particles/drift/Skate/Skate.jsx";
 import { Trails } from "../particles/sparks/Trails.jsx";
 import { castDown, getGroundMeshes } from "../physics/ground.js";
 import { useGameManager } from "../gameManager.js";
+import { Driver } from "./Driver.jsx";
 
 export function Kart({
   speed,
@@ -339,6 +340,7 @@ export function Kart({
             <group ref={wheel1Base} position={[0.7, 0, 0.7]} />
             <group ref={wheel0Base} position={[-0.7, 0, 0.7]} />
             <KartDust wheelStates={dustWheelStates.current} />
+            <Driver getLean={() => yRotation.current * 4} />
             <mesh
               ref={wheelRef}
               castShadow

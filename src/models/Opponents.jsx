@@ -5,6 +5,7 @@ import { kartSettings } from "../constants";
 import { useGameManager } from "../gameManager";
 import { useGameStore } from "../store";
 import { createOpponents, resetOpponents, updateOpponents } from "../race/opponents";
+import { Driver } from "./Driver";
 
 const COLORS = ["#ff6b6b", "#5ab0ff", "#7dff6a", "#ffd23f", "#c77dff", "#ff9f43", "#3fffd2"];
 
@@ -78,6 +79,13 @@ export function Opponents() {
         onWheel={(wheel) => {
           if (wheel && !wheels.current[i].includes(wheel)) wheels.current[i].push(wheel);
         }}
+        driver={
+          <Driver
+            suitColor={i % 2 ? "#2b2f3a" : "#eef0f4"}
+            helmetColor={COLORS[i % COLORS.length]}
+            getLean={() => kart.vehicle.steer}
+          />
+        }
       />
     </group>
   ));
@@ -85,7 +93,7 @@ export function Opponents() {
 
 // The kart model without particles or wheel physics, sitting on flat ground
 // (its parent group is the kart's root, at ground height + 1.61).
-export function SimpleKart({ bodyMaterial, tireMaterial, trimMaterial, onWheel, castShadow = true }) {
+export function SimpleKart({ bodyMaterial, tireMaterial, trimMaterial, onWheel, castShadow = true, driver = null }) {
   const { nodes, materials } = useGLTF("/models/kart.glb");
   const trim = trimMaterial || materials.m_Body;
   return (
@@ -93,6 +101,7 @@ export function SimpleKart({ bodyMaterial, tireMaterial, trimMaterial, onWheel, 
       <mesh castShadow={castShadow} geometry={nodes.body.geometry} material={bodyMaterial || materials.m_Body} position-y={-0.68}>
         <mesh geometry={nodes.d_wheel.geometry} material={trim} position={[0, 0.355, 0.542]} rotation={[-1.134, 0, 0]} />
         <mesh geometry={nodes.booster.geometry} material={trim} position={[0, 0.25, -0.55]} rotation={[0.279, 0, 0]} />
+        {driver}
       </mesh>
       {[
         [nodes.wheel_2, [-0.77, -0.83, -0.7]],
