@@ -2,6 +2,7 @@ import { Canvas } from "@react-three/fiber";
 import { App } from "./App";
 import { Bvh, Preload } from "@react-three/drei";
 import { NoToneMapping } from "three";
+import { PerformanceGovernor } from "./misc/PerformanceGovernor";
 
 export const WebGPUCanvas = () => {
   
@@ -12,6 +13,7 @@ export const WebGPUCanvas = () => {
             <App/>
             <Preload all/>
           </Bvh>
+          <PerformanceGovernor />
           
       {/* To profile, add <Perf /> from "r3f-perf". Don't leave the import in:
           r3f-perf ships its own copy of drei, which takes over three's loading

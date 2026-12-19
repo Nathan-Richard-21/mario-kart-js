@@ -13,12 +13,14 @@ import { useGameManager } from "./gameManager";
 import { castDown, getGroundMeshes } from "./physics/ground";
 import { sweepForWall } from "./physics/collision";
 import { getSubSteps, lerpFactor } from "./physics/time";
+import { getFrameDelta } from "./physics/frameClock";
 import { bounceOffWall, createVehicle, resetVehicle, stepVehicle } from "./physics/vehicle";
 import { createProgressTracker, getLap, getPathDirection, getPathPose } from "./race/progress";
 import { getPlayerPosition } from "./race/opponents";
 import { createGhostRecorder, saveGhost } from "./race/ghost";
 import { FINISH_PROGRESS } from "./race/trackPath";
 import { useSettings } from "./settings";
+import { useQuality } from "./graphics";
 import { createEngineSound } from "./audio/engine";
 
 export const PlayerController = () => {
@@ -55,7 +57,15 @@ export const PlayerController = () => {
   const verticalVelocity = useRef(0);
   const surfaceName = useRef("ground");
   const moveDirection = useRef(new Vector3());
+  const vehicleInput = useRef({ throttle: 0, brake: false, steer: 0, drift: 0, boost: false });
   const cameraShake = useRef(0);
+  const shakeTime = useRef(0);
+  // The chase camera's position (without shake) and the point it looks at,
+  // both following the kart smoothly; null until the first frame or a reset
+  const cameraBase = useRef(null);
+  const lookTarget = useRef(new Vector3());
+  const cameraGoal = useRef(new Vector3());
+  const lookGoal = useRef(new Vector3());
   const baseFov = useRef(null);
   const tracker = useRef(createProgressTracker());
   const highestLap = useRef(0);
@@ -82,7 +92,7 @@ export const PlayerController = () => {
   }, []);
 
   const isTouchScreen = useTouchScreen();
-  const quality = useSettings((state) => state.quality);
+  const quality = useQuality();
 
   const setPlayerPosition = useGameStore((state) => state.setPlayerPosition);
   const setIsBoosting = useGameStore((state) => state.setIsBoosting);
@@ -156,10 +166,15 @@ export const PlayerController = () => {
   function driveStep(player, scene, input, delta) {
     const kartVehicle = vehicle.current;
     const surface = surfaceName.current;
-    const drift = Math.sign(driftDirection.current);
+    const vehicleControls = vehicleInput.current;
+    vehicleControls.throttle = input.throttle;
+    vehicleControls.brake = input.brake;
+    vehicleControls.steer = input.steer;
+    vehicleControls.drift = Math.sign(driftDirection.current);
+    vehicleControls.boost = turbo.current > 0;
     stepVehicle(
       kartVehicle,
-      { ...input, drift, boost: turbo.current > 0 },
+      vehicleControls,
       delta,
       { offRoad: surface.includes("dirt") || surface.includes("grass") }
     );
@@ -247,8 +262,15 @@ export const PlayerController = () => {
     ghostLapValid.current = false;
 
     player.updateMatrixWorld(true);
-    camera.position.copy(cameraGroupRef.current.getWorldPosition(new Vector3()));
-    camera.lookAt(cameraLookAtRef.current.getWorldPosition(new Vector3()));
+    snapCamera(camera);
+  }
+
+  // Puts the chase camera straight behind the kart, with no smoothing
+  function snapCamera(camera) {
+    cameraBase.current = cameraGroupRef.current.getWorldPosition(new Vector3());
+    cameraLookAtRef.current.getWorldPosition(lookTarget.current);
+    camera.position.copy(cameraBase.current);
+    camera.lookAt(lookTarget.current);
   }
 
   // Keeps the kart root at a fixed height above the ground below it, so the
@@ -383,20 +405,26 @@ export const PlayerController = () => {
   function updateKartAndCamera(camera, kart, delta) {
     kart.rotation.y = damp(kart.rotation.y, driftDirection.current * 0.1, 6, delta);
 
-    camera.lookAt(cameraLookAtRef.current.getWorldPosition(new Vector3()));
-    camera.position.lerp(
-      cameraGroupRef.current.getWorldPosition(new Vector3()),
-      lerpFactor(8, delta)
-    );
+    // Chase camera: its position and the point it looks at both follow the
+    // kart smoothly, so a crash, a bump from another kart or a spin does not
+    // jerk the view. (It used to look at a point fixed to the kart.)
+    if (!cameraBase.current) snapCamera(camera);
+    cameraBase.current.lerp(cameraGroupRef.current.getWorldPosition(cameraGoal.current), lerpFactor(8, delta));
+    lookTarget.current.lerp(cameraLookAtRef.current.getWorldPosition(lookGoal.current), lerpFactor(10, delta));
+    camera.position.copy(cameraBase.current);
 
-    // Crashes shake the camera, fading out quickly
+    // Crashes shake the camera: a short rumble that fades out quickly (on top
+    // of the smoothed position, so the shake does not build up in it)
     if (cameraShake.current > 0.01) {
-      const amount = cameraShake.current * 0.35;
-      camera.position.x += (Math.random() - 0.5) * amount;
-      camera.position.y += (Math.random() - 0.5) * amount;
-      camera.position.z += (Math.random() - 0.5) * amount;
+      shakeTime.current += delta;
+      const amount = cameraShake.current * 0.25;
+      const t = shakeTime.current;
+      camera.position.x += Math.sin(t * 41) * amount;
+      camera.position.y += Math.sin(t * 53 + 1.3) * amount * 0.6;
+      camera.position.z += Math.sin(t * 47 + 2.1) * amount;
       cameraShake.current *= Math.exp(-7 * delta);
     }
+    camera.lookAt(lookTarget.current);
 
     // Widen the view with speed and boosts, for a sense of speed
     const feel = kartSettings.feel;
@@ -410,7 +438,9 @@ export const PlayerController = () => {
     }
   }
 
-  useFrame((state, delta) => {
+  useFrame((state, rawDelta) => {
+    // Steady frame times from the display (see physics/frameClock.js)
+    const delta = getFrameDelta(rawDelta);
     if (!playerRef.current && !rbRef.current) return;
     const player = playerRef.current;
     const cameraGroup = cameraGroupRef.current;

@@ -5,12 +5,12 @@ import { useFrame } from "@react-three/fiber";
 import { EnvironmentSphere } from "./EnvironmentSphere";
 import { Helper } from "@react-three/drei";
 import { CameraHelper } from "three";
-import { useSettings } from "../settings";
+import { useQuality } from "../graphics";
 
 export const Lighting = () => {
   const directionalLight = useRef(null)
   // Shadows cost ~18% of the frame time: off on low quality
-  const quality = useSettings((state) => state.quality);
+  const quality = useQuality();
   
   useFrame(() => {
 

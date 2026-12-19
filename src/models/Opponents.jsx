@@ -6,6 +6,7 @@ import { useGameManager } from "../gameManager";
 import { useGameStore } from "../store";
 import { createOpponents, resetOpponents, updateOpponents } from "../race/opponents";
 import { Driver } from "./Driver";
+import { getFrameDelta } from "../physics/frameClock";
 
 const COLORS = ["#ff6b6b", "#5ab0ff", "#7dff6a", "#ffd23f", "#c77dff", "#ff9f43", "#3fffd2"];
 
@@ -34,9 +35,11 @@ export function Opponents() {
     return () => setOpponents([]);
   }, [opponents, setOpponents]);
 
-  useFrame((state, delta) => {
+  useFrame((state, rawDelta) => {
     const game = useGameManager.getState();
     if (game.paused) return;
+    // The same steady frame time as the player's kart (physics/frameClock.js)
+    const delta = getFrameDelta(rawDelta);
 
     if (!game.gameStarted) {
       // On the grid until the race starts (again, after Retry)

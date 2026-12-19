@@ -10,7 +10,8 @@ import { Leva } from "leva";
 import { useGameStore } from "./store";
 import { useGameManager } from "./gameManager";
 import { kartSettings } from "./constants";
-import { useSettings } from "./settings";
+import { useQuality } from "./graphics";
+import { getFrameDelta } from "./physics/frameClock";
 
 export const App = () => {
   const controls = [
@@ -34,14 +35,15 @@ export const App = () => {
   const gameStarted = useGameManager((state) => state.gameStarted);
   const updateLapTime = useGameManager((state) => state.updateLapTime);
   // The floating confetti (10,000 particles) only on high quality
-  const quality = useSettings((state) => state.quality);
+  const quality = useQuality();
 
   // Update time in both game modes
   useFrame((state, delta) => {
     if (gameStarted) {
       // Ensure delta is positive and capped the same way as the kart physics,
-      // so lap times match the distance driven at any frame rate
-      const validDelta = Math.max(0, Math.min(delta, kartSettings.timestep.maxFrameDelta));
+      // so lap times match the distance driven at any frame rate (the same
+      // frame time as the karts too: physics/frameClock.js)
+      const validDelta = Math.max(0, Math.min(getFrameDelta(delta), kartSettings.timestep.maxFrameDelta));
 
       // Convert to milliseconds for time display
       const deltaMs = validDelta * 1000;

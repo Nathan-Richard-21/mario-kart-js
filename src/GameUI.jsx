@@ -4,6 +4,7 @@ import { useGameStore } from "./store";
 import gsap from "gsap";
 import { useSettings } from "./settings";
 import { kartSettings } from "./constants";
+import { FpsMeter, GraphicsSettings, HardwareNotice } from "./GraphicsInfo";
 import "./GameUI.css";
 
 const GameUI = () => {
@@ -24,8 +25,6 @@ const GameUI = () => {
   const paused = useGameManager((state) => state.paused);
   const setPaused = useGameManager((state) => state.setPaused);
   const applyVolume = useGameManager((state) => state.applyVolume);
-  const quality = useSettings((state) => state.quality);
-  const setQuality = useSettings((state) => state.setQuality);
   const volume = useSettings((state) => state.volume);
   const setVolume = useSettings((state) => state.setVolume);
 
@@ -166,6 +165,9 @@ const GameUI = () => {
         <div className="race-notice final-lap" key="final-lap">FINAL LAP</div>
       )}
 
+      {gameStarted && !gameOver && <FpsMeter />}
+      {gameStarted && !gameOver && <HardwareNotice />}
+
       {gameStarted && !gameOver && raceNotice && (
         <div className="race-notice">
           {raceNotice === "wrongWay" ? "WRONG WAY" : "OFF COURSE – PRESS R"}
@@ -177,13 +179,7 @@ const GameUI = () => {
           <div className="game-over-content">
             <h2>Paused</h2>
             <div className="settings">
-              <div className="setting">
-                <span>Graphics</span>
-                <div className="setting-options">
-                  <button className={quality === "high" ? "active" : ""} onClick={() => setQuality("high")}>High</button>
-                  <button className={quality === "low" ? "active" : ""} onClick={() => setQuality("low")}>Low (faster)</button>
-                </div>
-              </div>
+              <GraphicsSettings />
               <label className="setting">
                 <span>Volume</span>
                 <input

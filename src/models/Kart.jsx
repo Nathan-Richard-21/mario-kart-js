@@ -19,6 +19,7 @@ import { Trails } from "../particles/sparks/Trails.jsx";
 import { castDown, getGroundMeshes } from "../physics/ground.js";
 import { useGameManager } from "../gameManager.js";
 import { Driver } from "./Driver.jsx";
+import { getFrameDelta } from "../physics/frameClock.js";
 
 export function Kart({
   speed,
@@ -221,8 +222,10 @@ export function Kart({
 
     bodyRef.current.position.y = averageYPos - kartY + jumpOffset.current * 0.1;
   }
-  useFrame((_, delta) => {
+  useFrame((_, rawDelta) => {
     if (useGameManager.getState().paused) return;
+    // The same steady frame time as the kart's movement (physics/frameClock.js)
+    const delta = getFrameDelta(rawDelta);
     if (wheel0.current && wheel1.current && wheel2.current && wheel3.current) {
       const meshes = getGroundMeshes(scene);
       const kartY = groupRef.current.getWorldPosition(kartWorldPosition.current).y;
