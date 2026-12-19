@@ -9,10 +9,9 @@ import { Driver } from "./Driver";
 import { getFrameDelta } from "../physics/frameClock";
 import { useSettings } from "../settings";
 import { createPaint } from "./paint";
+import { RACER_COLORS as COLORS } from "../race/karts";
 
-const COLORS = ["#ff6b6b", "#5ab0ff", "#7dff6a", "#ffd23f", "#c77dff", "#ff9f43", "#3fffd2"];
-
-// The computer-driven karts: the kart model without particles, tinted per
+// The computer-driven karts: the kart model without particles, painted per
 // kart, placed each frame from the opponents' race state.
 export function Opponents() {
   const { materials } = useGLTF("/models/kart.glb");

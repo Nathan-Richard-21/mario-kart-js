@@ -17,6 +17,7 @@ import { getFrameDelta } from "./physics/frameClock";
 import { bounceOffWall, createVehicle, resetVehicle, stepVehicle } from "./physics/vehicle";
 import { createProgressTracker, getLap, getPathDirection, getPathPose } from "./race/progress";
 import { getPlayerPosition } from "./race/opponents";
+import { getStandings } from "./race/stats";
 import { createGhostRecorder, saveGhost } from "./race/ghost";
 import { FINISH_PROGRESS } from "./race/trackPath";
 import { useSettings } from "./settings";
@@ -74,6 +75,8 @@ export const PlayerController = () => {
   const tracker = useRef(createProgressTracker());
   const highestLap = useRef(0);
   const wrongWayTimer = useRef(0);
+  const stuckTimer = useRef(0); // accelerating without moving: nose against a wall
+  const throttleOn = useRef(false);
   const engineSound = useRef(null);
   const ghostRecorder = useRef(createGhostRecorder());
   const ghostLapValid = useRef(false); // a lap with a reset is not kept as a ghost
@@ -81,6 +84,8 @@ export const PlayerController = () => {
   const raceStarted = useRef(false);
   const stallTime = useRef(0); // wheelspin after accelerating too early at the start
   const slipstreamCharge = useRef(0); // seconds spent in another kart's slipstream
+  const wasOnPad = useRef(false);
+  const hitCooldown = useRef({ wall: 0, kart: 0 }); // so a scrape counts as one hit
 
   useEffect(() => {
     engineSound.current = createEngineSound();
@@ -194,9 +199,12 @@ export const PlayerController = () => {
     followGround(player, scene, delta);
 
     // Boost pads (the track's "ground speed" pad and the added ones) give a short turbo
-    if (surfaceName.current.includes("speed") || isOnBoostPad(player.position.x, player.position.z)) {
+    const onPad = surfaceName.current.includes("speed") || isOnBoostPad(player.position.x, player.position.z);
+    if (onPad) {
       turbo.current = Math.max(turbo.current, kartSettings.boostPad.duration);
+      if (!wasOnPad.current && isRacing()) useGameManager.getState().raceStats.boostPads++;
     }
+    wasOnPad.current = onPad;
     // Drifts need speed; they charge a boost while they last
     if (speedRef.current < 15) {
       driftDirection.current = driftDirections.none;
@@ -222,11 +230,12 @@ export const PlayerController = () => {
     }
 
     if (!spaceKey) {
+      const boostPower = useGameStore.getState().boostPower;
+      // A drift held long enough ends in a mini-turbo
+      if (jumpIsHeld.current && boostPower && turbo.current <= 0) useGameManager.getState().raceStats.miniTurbos++;
       jumpIsHeld.current = false;
       if (turbo.current <= 0) {
-        turbo.current = useGameStore.getState().boostPower
-          ? useGameStore.getState().boostPower
-          : 0;
+        turbo.current = boostPower ? boostPower : 0;
       }
       driftDirection.current = driftDirections.none;
       driftPower.current = 0;
@@ -267,6 +276,7 @@ export const PlayerController = () => {
     player.rotation.set(0, pose.yaw, 0);
     kart.rotation.y = 0;
     wrongWayTimer.current = 0;
+    stuckTimer.current = 0;
     verticalVelocity.current = 0;
     cameraShake.current = 0;
     ghostLapValid.current = false;
@@ -348,12 +358,19 @@ export const PlayerController = () => {
     const travel = Math.min(distance, Math.max(0, wall.distance - settings.bumperRadius));
     player.position.addScaledVector(direction, travel);
     const impact = bounceOffWall(vehicle.current, wall.normal.x, wall.normal.z, wall.side);
-    registerImpact(impact);
+    registerImpact(impact, "wall");
   }
 
-  // A hard hit (wall or kart) shakes the camera and makes a sound
-  function registerImpact(impact) {
+  // A hard hit (kind: "wall" or "kart") shakes the camera, makes a sound and
+  // counts as a crash in the race stats
+  function registerImpact(impact, kind) {
     if (impact < kartSettings.collision.shakeSpeed) return;
+    if (hitCooldown.current[kind] <= 0 && isRacing()) {
+      const stats = useGameManager.getState().raceStats;
+      if (kind === "wall") stats.wallHits++;
+      else stats.kartHits++;
+    }
+    hitCooldown.current[kind] = 0.5;
     const strength = Math.min(impact / kartSettings.speed.max, 1);
     if (strength > cameraShake.current) {
       cameraShake.current = strength;
@@ -370,6 +387,12 @@ export const PlayerController = () => {
     game.setGhost(lap);
   }
 
+  // Between the start and the finish (the race stats count only then)
+  function isRacing() {
+    const game = useGameManager.getState();
+    return game.gameStarted && !game.gameOver;
+  }
+
   // Start boost: accelerating as "GO!" shows gives a turbo when the race
   // starts; accelerating before that spins the wheels for a moment.
   function updateStart(game, throttleHeld) {
@@ -383,9 +406,11 @@ export const PlayerController = () => {
     raceStarted.current = true;
     if (throttleHeld && startPress.current === 0) {
       turbo.current = Math.max(turbo.current, kartSettings.startBoost.duration);
+      game.raceStats.start = "great";
       game.showCallout("GREAT START");
     } else if (throttleHeld && startPress.current > 0) {
       stallTime.current = kartSettings.startBoost.stall;
+      game.raceStats.start = "early";
       game.showCallout("TOO EARLY");
     }
     startPress.current = null;
@@ -403,6 +428,7 @@ export const PlayerController = () => {
     if (slipstreamCharge.current >= settings.chargeTime) {
       slipstreamCharge.current = 0;
       turbo.current = Math.max(turbo.current, settings.duration);
+      game.raceStats.slipstreams++;
       game.showCallout("SLIPSTREAM");
     }
   }
@@ -414,12 +440,18 @@ export const PlayerController = () => {
 
     const progress = tracker.current.update(player.position.x, player.position.z);
     const opponents = useGameStore.getState().opponents;
-    if (opponents.length) game.setRacePosition(getPlayerPosition(opponents, progress.progress));
+    if (opponents.length) {
+      const place = getPlayerPosition(opponents, progress.progress);
+      if (game.raceStats.startPlace === null) game.raceStats.startPlace = place;
+      else if (place < game.racePosition) game.raceStats.placesGained += game.racePosition - place;
+      game.setRacePosition(place);
+    }
     const lap = getLap(progress.progress);
     // Only a lap not reached before counts, so reversing over the line and
     // crossing it again does not start a new lap.
     if (lap > highestLap.current) {
       if (highestLap.current >= 1) {
+        game.raceStats.lapPlaces.push(useGameManager.getState().racePosition);
         game.endLap(game.currentLapTime);
         if (game.isTimeTrial) keepGhostIfBest(game);
       }
@@ -427,7 +459,7 @@ export const PlayerController = () => {
       ghostLapValid.current = true;
       highestLap.current = lap;
       if (lap > game.totalLaps) {
-        game.finishRace();
+        game.finishRace(getStandings(opponents, game.totalTime, game.totalLaps));
         return;
       }
       game.startLap(lap);
@@ -442,9 +474,17 @@ export const PlayerController = () => {
     const heading = -Math.sin(player.rotation.y) * direction.x - Math.cos(player.rotation.y) * direction.z;
     const goingBackwards = (heading < -0.3 && speedRef.current > 3) || (heading > 0.3 && speedRef.current < -3);
     wrongWayTimer.current = goingBackwards ? wrongWayTimer.current + delta : 0;
+    const pushing = throttleOn.current && Math.abs(speedRef.current) < 1;
+    stuckTimer.current = pushing ? stuckTimer.current + delta : 0;
 
     game.setRaceNotice(
-      progress.distanceFromPath > 45 ? "offCourse" : wrongWayTimer.current > 1 ? "wrongWay" : null
+      progress.distanceFromPath > 45
+        ? "offCourse"
+        : wrongWayTimer.current > 1
+          ? "wrongWay"
+          : stuckTimer.current > 2.5
+            ? "stuck"
+            : null
     );
   }
 
@@ -549,6 +589,7 @@ export const PlayerController = () => {
       stallTime.current -= frameDelta;
       input.throttle = 0;
     }
+    throttleOn.current = input.throttle > 0 && stallTime.current <= 0;
 
     for (let i = 0; i < count; i++) {
       driveStep(player, state.scene, input, step);
@@ -556,8 +597,17 @@ export const PlayerController = () => {
     // Hits from other karts (resolved by the opponents)
     const body = useGameStore.getState().playerBody;
     if (body && body.impact) {
-      registerImpact(body.impact);
+      registerImpact(body.impact, "kart");
       body.impact = 0;
+    }
+    hitCooldown.current.wall -= frameDelta;
+    hitCooldown.current.kart -= frameDelta;
+    if (canDrive) {
+      const stats = game.raceStats;
+      stats.driveTime += frameDelta;
+      stats.distance += Math.max(speedRef.current, 0) * frameDelta;
+      stats.topSpeed = Math.max(stats.topSpeed, speedRef.current);
+      if (surfaceName.current.includes("dirt") || surfaceName.current.includes("grass")) stats.offRoadTime += frameDelta;
     }
     updateKartAndCamera(camera, kart, frameDelta);
     updateRace(player, frameDelta);

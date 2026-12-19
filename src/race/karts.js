@@ -41,6 +41,9 @@ export const KARTS = [
   },
 ];
 
+// The computer karts' paint, in grid order
+export const RACER_COLORS = ["#ff6b6b", "#5ab0ff", "#7dff6a", "#ffd23f", "#c77dff", "#ff9f43", "#3fffd2"];
+
 export const STAT_NAMES = {
   speed: "Speed",
   acceleration: "Acceleration",

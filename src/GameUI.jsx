@@ -4,6 +4,7 @@ import { useGameStore } from "./store";
 import gsap from "gsap";
 import { useSettings } from "./settings";
 import { FpsMeter, GraphicsSettings, HardwareNotice } from "./GraphicsInfo";
+import { RaceResults } from "./RaceResults";
 import "./GameUI.css";
 
 const GameUI = () => {
@@ -15,12 +16,9 @@ const GameUI = () => {
   const formatTime = useGameManager((state) => state.formatTime);
   const returnToHomepage = useGameManager((state) => state.returnToHomepage);
   const totalLaps = useGameManager((state) => state.totalLaps);
-  const lapTimes = useGameManager((state) => state.lapTimes);
   const raceNotice = useGameManager((state) => state.raceNotice);
   const callout = useGameManager((state) => state.callout);
   const racePosition = useGameManager((state) => state.racePosition);
-  const records = useGameManager((state) => state.records);
-  const newRecord = useGameManager((state) => state.newRecord);
   const restartRace = useGameManager((state) => state.restartRace);
   const paused = useGameManager((state) => state.paused);
   const setPaused = useGameManager((state) => state.setPaused);
@@ -40,8 +38,6 @@ const GameUI = () => {
 
   const requestReset = useGameStore((state) => state.requestReset);
 
-  const modeRecords = records[isTimeTrial ? "trial" : "regular"] || {};
-  const racers = useGameStore((state) => state.opponents.length) + 1;
   const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
   const lapLabel = `${Math.min(Math.max(currentLap, 1), totalLaps)}/${totalLaps}`;
 
@@ -174,7 +170,11 @@ const GameUI = () => {
 
       {gameStarted && !gameOver && raceNotice && (
         <div className="race-notice">
-          {raceNotice === "wrongWay" ? "WRONG WAY" : "OFF COURSE – PRESS R"}
+          {raceNotice === "wrongWay"
+            ? "WRONG WAY"
+            : raceNotice === "stuck"
+              ? "STUCK? REVERSE OR PRESS R"
+              : "OFF COURSE – PRESS R"}
         </div>
       )}
 
@@ -205,47 +205,7 @@ const GameUI = () => {
         </div>
       )}
 
-      {showGameOver && (
-        <div className="game-over-modal">
-          <div className="game-over-content">
-            <h2>Finished!</h2>
-            <div className="time-trial-results">
-              {!isTimeTrial && (
-                <p className="total-time-result">
-                  Position: <span>{ordinal(racePosition)}</span> of {racers}
-                </p>
-              )}
-              <p className="total-time-result">
-                Total Time: <span>{formatTime(totalTime)}</span>
-                {newRecord.total && <strong className="new-record"> New record!</strong>}
-              </p>
-              {lapTimes.map((lapTime, index) => (
-                <p className="lap-result" key={index}>
-                  Lap {index + 1}: <span>{formatTime(lapTime)}</span>
-                </p>
-              ))}
-              {bestLapTime && (
-                <p className="best-lap-result">
-                  Best Lap: <span>{formatTime(bestLapTime)}</span>
-                  {newRecord.lap && <strong className="new-record"> New record!</strong>}
-                </p>
-              )}
-              {modeRecords.total && (
-                <p className="record-result">
-                  Your records: <span>{formatTime(modeRecords.total)}</span> race,{" "}
-                  <span>{formatTime(modeRecords.lap)}</span> lap
-                </p>
-              )}
-            </div>
-            <div className="game-over-buttons">
-              <button className="retry-btn" onClick={handleRetry}>Retry</button>
-              <button className="home-btn" onClick={returnToHomepage}>
-                Return to Homepage
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {showGameOver && <RaceResults onRetry={handleRetry} onHome={returnToHomepage} />}
     </>
   );
 };

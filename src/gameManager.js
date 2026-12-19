@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { resumeAudio } from "./audio/engine";
 import { useSettings } from "./settings";
 import { loadGhost } from "./race/ghost";
+import { createRaceStats } from "./race/stats";
 
 // Base volumes of the music and sound effects, scaled by the volume setting
 const MUSIC_VOLUME = 0.3;
@@ -53,12 +54,14 @@ export const useGameManager = create((set, get) => ({
   totalLaps: 3,
 
   // Race state
-  raceNotice: null, // "wrongWay" | "offCourse" | null
+  raceNotice: null, // "wrongWay" | "offCourse" | "stuck" | null
   callout: null, // a short message that pops up, e.g. "GREAT START": { text, id }
   racePosition: 1, // the player's place among all racers
   ghost: loadGhost(), // Time Trial: the best lap, replayed as a ghost
   records: loadRecords(), // { regular: { total, lap }, trial: { total, lap } }
   newRecord: { total: false, lap: false },
+  raceStats: createRaceStats(), // filled in during the race (race/stats.js)
+  standings: [], // the finishing order, when the player finishes
   
   // Direct setters for emergency use
   setGameStarted: () => set({ gameStarted: true, countdown: -1, countdownRunning: false }),
@@ -111,6 +114,8 @@ export const useGameManager = create((set, get) => ({
       callout: null,
       racePosition: 1,
       newRecord: { total: false, lap: false },
+      raceStats: createRaceStats(),
+      standings: [],
       // Add specific time trial performance settings
       timeTrialPerformanceMode: isTimeTrial
     });
@@ -193,9 +198,9 @@ export const useGameManager = create((set, get) => ({
     });
   },
   
-  // Called when the kart crosses the finish line after the last lap:
-  // saves any new best times, then ends the game.
-  finishRace: () => {
+  // Called when the kart crosses the finish line after the last lap, with
+  // the finishing order: saves any new best times, then ends the game.
+  finishRace: (standings = []) => {
     const { isTimeTrial, totalTime, lapTimes, records } = get();
     const mode = isTimeTrial ? "trial" : "regular";
     const best = records[mode] || {};
@@ -212,7 +217,7 @@ export const useGameManager = create((set, get) => ({
       },
     };
     saveRecords(updated);
-    set({ records: updated, newRecord, raceNotice: null });
+    set({ records: updated, newRecord, raceNotice: null, standings });
     get().endGame();
   },
 
@@ -240,6 +245,8 @@ export const useGameManager = create((set, get) => ({
       callout: null,
       racePosition: 1,
       newRecord: { total: false, lap: false },
+      raceStats: createRaceStats(),
+      standings: [],
     });
   },
 
